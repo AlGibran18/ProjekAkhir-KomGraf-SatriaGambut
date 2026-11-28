@@ -32,9 +32,16 @@ window/stretch/aspect="expand"
 
 theme/custom="res://ui/common/satria_theme.tres"
 
+[layer_names]
+
+3d_physics/layer_1="World"
+3d_physics/layer_2="Player"
+3d_physics/layer_3="Obstacles"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
 
 [rendering]
 

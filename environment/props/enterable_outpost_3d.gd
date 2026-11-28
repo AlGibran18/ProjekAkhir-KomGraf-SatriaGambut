@@ -14,7 +14,6 @@ var door_hinge: Node3D
 var door_tween: Tween
 var door_open: bool = false
 var door_target_player: Node3D
-var door_leaf_collision: CollisionShape3D
 var door_prompt_layer: CanvasLayer
 var door_prompt: Label
 const DOOR_OPEN_RADIUS: float = 5.0
@@ -25,12 +24,16 @@ var door_clear_time: float = 0.0
 var door_transitioning: bool = false
 
 func _ready() -> void:
-	wall = _material(Color(0.38, 0.43, 0.37))
-	timber = _material(Color(0.31, 0.22, 0.14))
+	wall = _material(Color(0.70, 0.72, 0.60), preload("res://assets/textures/field/masonry.tres"))
+	timber = _material(Color(0.94, 0.83, 0.68), preload("res://assets/textures/field/timber.tres"))
 	roof_mat = _material(Color(0.15, 0.25, 0.25))
-	glass_mat = _material(Color(0.17, 0.43, 0.49))
+	var glazing: StandardMaterial3D = StandardMaterial3D.new()
+	glazing.albedo_color = Color(0.18, 0.33, 0.35)
+	glazing.roughness = 0.09
+	glazing.metallic = 0.65
+	glass_mat = glazing
 	accent = _material(Color(0.95, 0.71, 0.15))
-	floor_mat = _material(Color(0.19, 0.20, 0.19))
+	floor_mat = _material(Color(0.50, 0.51, 0.48), preload("res://assets/textures/field/masonry.tres"))
 	_build_outpost()
 	_create_door_prompt()
 	set_physics_process(true)
@@ -38,7 +41,7 @@ func _ready() -> void:
 func _build_outpost() -> void:
 	# Open entrance points toward the player's north-side starting area (-Z).
 	# Coordinates are relative to scene placement at Vector3(24, 0, 8.2).
-	_solid("RaisedFloor", Vector3(0, 0.06, 0), Vector3(7.0, 0.12, 7.2), floor_mat)
+	_solid("RaisedFloor", Vector3(0, 0.022, 0), Vector3(7.0, 0.044, 7.2), floor_mat)
 	_solid("BackWall", Vector3(0, 1.60, 3.55), Vector3(7.0, 3.20, 0.18), wall)
 	_solid("WestWall", Vector3(-3.48, 1.60, 0), Vector3(0.18, 3.20, 7.2), wall)
 	_solid("EastWall", Vector3(3.48, 1.60, 0), Vector3(0.18, 3.20, 7.2), wall)
@@ -51,10 +54,23 @@ func _build_outpost() -> void:
 	_create_animated_door()
 	_solid("Roof", Vector3(0, 3.27, 0), Vector3(7.80, 0.26, 7.90), roof_mat)
 	_visual("RoofRidge", Vector3(0, 3.45, 0), Vector3(0.32, 0.20, 8.0), accent)
-	for side_x in [-3.42, 3.42]:
+	for side_x in [-3.53, 3.53]:
+		_visual("WallFooting", Vector3(side_x, 0.16, 0), Vector3(0.19, 0.29, 7.26), floor_mat)
+		for end_z: float in [-3.49, 3.49]:
+			_visual("CornerPost", Vector3(side_x, 1.62, end_z), Vector3(0.22, 3.22, 0.21), timber)
+		_visual("EaveFascia", Vector3(side_x * 1.09, 3.16, 0), Vector3(0.1, 0.18, 7.93), timber)
+	for side_x in [-3.55, 3.55]:
 		_visual("WindowFrame", Vector3(side_x, 2.10, -0.20), Vector3(0.23, 1.00, 1.80), timber)
 		_visual("WindowBlueGlass", Vector3(side_x + (0.14 if side_x > 0 else -0.14), 2.10, -0.20), Vector3(0.025, 0.75, 1.52), glass_mat)
-	_visual("SignBoard", Vector3(0, 2.98, -3.68), Vector3(2.90, 0.31, 0.10), accent)
+		_visual("WindowMullion", Vector3(side_x * 1.045, 2.10, -0.20), Vector3(0.04, 0.80, 0.045), timber)
+		_visual("WindowSill", Vector3(side_x, 1.59, -0.20), Vector3(0.39, 0.08, 1.97), timber)
+	_visual("SignBoard", Vector3(0, 2.98, -3.68), Vector3(2.90, 0.31, 0.10), timber)
+	var porch_lens: StandardMaterial3D = StandardMaterial3D.new()
+	porch_lens.emission_enabled = true
+	porch_lens.emission = Color(0.94, 0.76, 0.49)
+	for side: float in [-1.0, 1.0]:
+		_visual("LampHousing", Vector3(side * 1.47, 2.62, -3.66), Vector3(0.24, 0.14, 0.19), roof_mat)
+		_visual("LampLens", Vector3(side * 1.47, 2.59, -3.76), Vector3(0.18, 0.065, 0.025), porch_lens)
 	_sign("POSKO SATRIA GAMBUT", Vector3(0, 2.98, -3.765), 21)
 	_sign("PETA OPERASI  |  BRIEFING", Vector3(0, 2.44, 3.29), 19)
 	# Trestle legs + field planning table; east side leaves a clear walk path.
@@ -66,8 +82,8 @@ func _build_outpost() -> void:
 	_visual("MapGridH2", Vector3(0, 1.86, 3.34), Vector3(2.70, 0.025, 0.03), accent)
 	_visual("MapGridV1", Vector3(-0.70, 1.75, 3.34), Vector3(0.025, 1.16, 0.03), accent)
 	_visual("MapGridV2", Vector3(0.70, 1.75, 3.34), Vector3(0.025, 1.16, 0.03), accent)
-	_visual("StorageShelf", Vector3(-2.70, 1.24, 1.70), Vector3(0.65, 0.13, 2.00), timber)
-	_visual("SupplyCase", Vector3(-2.70, 1.54, 1.70), Vector3(0.50, 0.49, 0.60), accent)
+	_solid("StorageShelf", Vector3(-2.70, 1.24, 1.70), Vector3(0.65, 0.13, 2.00), timber)
+	_solid("SupplyCase", Vector3(-2.70, 1.54, 1.70), Vector3(0.50, 0.49, 0.60), accent)
 	_visual("RadioBase", Vector3(1.80, 1.07, 1.1), Vector3(0.31, 0.23, 0.19), dark_mat())
 	_visual("RadioAntenna", Vector3(1.8, 1.28, 1.1), Vector3(0.025, 0.27, 0.025), accent)
 	var light: OmniLight3D = OmniLight3D.new()
@@ -95,7 +111,9 @@ func _create_animated_door() -> void:
 	add_child(door_hinge)
 	var leaf: AnimatableBody3D = AnimatableBody3D.new()
 	leaf.name = "DoorLeafCollider"
-	leaf.collision_layer = 1
+	leaf.collision_layer = 4
+	leaf.collision_mask = 0
+	leaf.sync_to_physics = false
 	leaf.position = Vector3(1.05, 1.12, 0.0)
 	door_hinge.add_child(leaf)
 	var mesh: MeshInstance3D = MeshInstance3D.new()
@@ -110,7 +128,6 @@ func _create_animated_door() -> void:
 	shape.size = Vector3(2.10, 2.24, 0.11)
 	collision.shape = shape
 	leaf.add_child(collision)
-	door_leaf_collision = collision
 	# Highlight strips and door latch follow the hinge.
 	var knob: MeshInstance3D = MeshInstance3D.new()
 	knob.name = "DoorLatch"
@@ -216,11 +233,7 @@ func _set_door_open(open: bool) -> void:
 	if door_tween != null and door_tween.is_running():
 		door_tween.kill()
 	door_transitioning = true
-	# Collision is solid only when the door is fully closed. During either
-	# swing the visual leaf is non-colliding: it cannot push or trap the player.
-	if door_leaf_collision != null:
-		door_leaf_collision.set_deferred("disabled", true)
-	door_tween = create_tween()
+	door_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	door_tween.set_trans(Tween.TRANS_SINE)
 	door_tween.set_ease(Tween.EASE_IN_OUT)
 	door_tween.tween_property(door_hinge, "rotation:y", deg_to_rad(-105.0) if open else 0.0, DOOR_SWING_TIME)
@@ -228,13 +241,10 @@ func _set_door_open(open: bool) -> void:
 		if door_open != open:
 			return
 		door_transitioning = false
-		# Invariant: an open door never has a hidden collision blocker.
-		if door_leaf_collision != null:
-			door_leaf_collision.set_deferred("disabled", open)
 	)
 
-func _material(color: Color) -> Material:
-	var m: StandardMaterial3D = StandardMaterial3D.new()
+func _material(color: Color, surface: StandardMaterial3D = preload("res://assets/textures/field/alloy.tres")) -> StandardMaterial3D:
+	var m: StandardMaterial3D = surface.duplicate()
 	m.albedo_color = color
 	m.roughness = 0.85
 	return m
@@ -280,9 +290,9 @@ func _sign(message: String, where: Vector3, font_size_px: int) -> void:
 	var label: Label3D = Label3D.new()
 	label.text = message
 	label.font_size = font_size_px
-	label.pixel_size = 0.0033
+	label.pixel_size = 0.008
 	label.position = where
 	label.rotation.y = PI
 	label.modulate = Color(0.96, 0.98, 0.91)
-	label.no_depth_test = true
+	label.outline_size = 3
 	add_child(label)
