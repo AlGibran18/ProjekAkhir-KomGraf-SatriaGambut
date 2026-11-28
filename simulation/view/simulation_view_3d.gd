@@ -2,6 +2,10 @@
 class_name SimulationView3D
 extends Node3D
 
+enum ObstacleShape { CONVEX, CONCAVE, TRUNK }
+
+const OBSTACLE_LAYER: int = 1 << 2
+
 @onready var multi_mesh_instance: MultiMeshInstance3D = $TerrainMultiMesh
 @onready var cursor_highlight: Node3D = $CursorHighlight
 @onready var ground_collider: StaticBody3D = $GroundCollider
@@ -204,6 +208,59 @@ func _textured_prop(scene: PackedScene, material: Material) -> Node3D:
 		part.material_override = material
 	return prop
 
+func _add_obstacle(prop: Node3D, kind: ObstacleShape = ObstacleShape.CONVEX) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "ObstacleCollider"
+	body.collision_layer = OBSTACLE_LAYER
+	body.collision_mask = 0
+	var meshes: Array[Node] = prop.find_children("*", "MeshInstance3D", true, false)
+	if prop is MeshInstance3D:
+		meshes.append(prop)
+	var inverse: Transform3D = prop.global_transform.affine_inverse()
+	for node: MeshInstance3D in meshes:
+		var triangles: PackedVector3Array
+		if kind == ObstacleShape.TRUNK:
+			for surface: int in range(node.mesh.get_surface_count()):
+				var source: Material = node.mesh.surface_get_material(surface)
+				if source != null and source.resource_name.begins_with("Bark"):
+					var arrays: Array = node.mesh.surface_get_arrays(surface)
+					var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+					for index: int in indices:
+						triangles.append(vertices[index])
+		else:
+			triangles = node.mesh.get_faces()
+		if triangles.is_empty():
+			continue
+
+		var relative: Transform3D = inverse * node.global_transform
+		var points: PackedVector3Array = PackedVector3Array()
+		for i: int in range(0, triangles.size(), 3):
+			var a: Vector3 = relative * triangles[i]
+			var b: Vector3 = relative * triangles[i + 1]
+			var c: Vector3 = relative * triangles[i + 2]
+			if kind != ObstacleShape.TRUNK or minf(a.y, minf(b.y, c.y)) * prop.scale.y <= 3.1:
+				points.append(a)
+				points.append(b)
+				points.append(c)
+		if points.is_empty():
+			continue
+		var collider: CollisionShape3D = CollisionShape3D.new()
+		if kind != ObstacleShape.CONVEX:
+			var surface_shape: ConcavePolygonShape3D = ConcavePolygonShape3D.new()
+			surface_shape.backface_collision = true
+			surface_shape.set_faces(points)
+			collider.shape = surface_shape
+		else:
+			var hull: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
+			hull.points = points
+			collider.shape = hull
+		body.add_child(collider)
+	if body.get_child_count() > 0:
+		prop.add_child(body)
+	else:
+		body.free()
+
 func _init_perimeter_walls(width: int, height: int) -> void:
 	for child in perimeter_walls.get_children():
 		child.queue_free()
@@ -279,16 +336,7 @@ func _init_forest_vegetation(width: int, height: int) -> void:
 					cell_holder.set_meta("tree_height", tree_height)
 					cell_holder.set_meta("tree_base", q1_pos)
 
-					var trunk_body: StaticBody3D = StaticBody3D.new()
-					trunk_body.name = "TreeCollider"
-					trunk_body.position = q1_pos + Vector3(0.0, 1.2, 0.0)
-					var trunk_col: CollisionShape3D = CollisionShape3D.new()
-					var cyl: CylinderShape3D = CylinderShape3D.new()
-					cyl.radius = 0.28
-					cyl.height = 2.4
-					trunk_col.shape = cyl
-					trunk_body.add_child(trunk_col)
-					tree_holder.add_child(trunk_body)
+					_add_obstacle(tree_instance, ObstacleShape.TRUNK)
 
 				var q2_pos: Vector3 = Vector3(0.82 + (rand_a - 0.5) * 0.22, 0.0, -0.75 + (rand_b - 0.5) * 0.22)
 				if rand_b > 0.30:
@@ -317,12 +365,14 @@ func _init_forest_vegetation(width: int, height: int) -> void:
 						log_inst.position = q3_pos
 						log_inst.rotation.y = rand_a * TAU
 						plant_holder.add_child(log_inst)
+						_add_obstacle(log_inst)
 					elif rand_b > 0.56:
 						var stump_inst: Node3D = _textured_prop(kenney_stump_scene, preload("res://assets/textures/field/bark.tres"))
 						stump_inst.scale = Vector3(2.2, 2.2, 2.2)
 						stump_inst.position = q3_pos
 						stump_inst.rotation.y = rand_b * TAU
 						plant_holder.add_child(stump_inst)
+						_add_obstacle(stump_inst)
 					else:
 						var bush_inst: Node3D = _make_vegetation(bush_scene)
 						var bs: float = 0.55 + (rand_b * 0.17)
@@ -341,6 +391,7 @@ func _init_forest_vegetation(width: int, height: int) -> void:
 						rock_inst.position = q4_pos
 						rock_inst.rotation.y = rand_a * TAU
 						plant_holder.add_child(rock_inst)
+						_add_obstacle(rock_inst)
 					elif rand_a > 0.70:
 						var mush_inst: Node3D = mushroom_scene.instantiate() as Node3D
 						var ms: float = 0.65 + (rand_b * 0.20)
@@ -387,39 +438,46 @@ func _init_posko_and_fences(width: int, height: int) -> void:
 	tent_a.position = Vector3(3.0 * cell_sz, 0.0, 0.4 * cell_sz)
 	tent_a.rotation.y = 0.25
 	props_container.add_child(tent_a)
+	_add_obstacle(tent_a, ObstacleShape.CONCAVE)
 
 	var tent_b: Node3D = kenney_tent_scene.instantiate() as Node3D
 	tent_b.scale = Vector3(3.5, 3.5, 3.5)
 	tent_b.position = Vector3(12.8 * cell_sz, 0.0, 0.4 * cell_sz)
 	tent_b.rotation.y = -0.3
 	props_container.add_child(tent_b)
+	_add_obstacle(tent_b, ObstacleShape.CONCAVE)
 
 	var stack_a: Node3D = _textured_prop(kenney_log_stack_scene, preload("res://assets/textures/field/bark.tres"))
 	stack_a.scale = Vector3(2.4, 2.4, 2.4)
 	stack_a.position = Vector3(3.1 * cell_sz, 0.0, 3.1 * cell_sz)
 	props_container.add_child(stack_a)
+	_add_obstacle(stack_a)
 
 	var camp_a: Node3D = kenney_campfire_scene.instantiate() as Node3D
 	camp_a.scale = Vector3(2.4, 2.4, 2.4)
 	camp_a.position = Vector3(12.3 * cell_sz, 0.0, 3.0 * cell_sz)
 	props_container.add_child(camp_a)
+	_add_obstacle(camp_a, ObstacleShape.CONCAVE)
 
 	var sign_a: Node3D = kenney_sign_scene.instantiate() as Node3D
 	sign_a.scale = Vector3(2.8, 2.8, 2.8)
 	sign_a.position = Vector3(4.3 * cell_sz, 0.0, 1.2 * cell_sz)
 	sign_a.rotation.y = PI
 	props_container.add_child(sign_a)
+	_add_obstacle(sign_a, ObstacleShape.CONCAVE)
 
 	for x in range(width):
 		var fn_top: Node3D = _textured_prop(kenney_fence_scene, preload("res://assets/textures/field/timber.tres"))
 		fn_top.scale = Vector3(cell_sz, cell_sz, cell_sz)
 		fn_top.position = Vector3(float(x) * cell_sz, 0.0, -0.05)
 		props_container.add_child(fn_top)
+		_add_obstacle(fn_top, ObstacleShape.CONCAVE)
 
 		var fn_bot: Node3D = _textured_prop(kenney_fence_scene, preload("res://assets/textures/field/timber.tres"))
 		fn_bot.scale = Vector3(cell_sz, cell_sz, cell_sz)
 		fn_bot.position = Vector3(float(x) * cell_sz, 0.0, float(height) * cell_sz - cell_sz * 0.05)
 		props_container.add_child(fn_bot)
+		_add_obstacle(fn_bot, ObstacleShape.CONCAVE)
 
 	for y in range(height):
 		var fn_left: Node3D = _textured_prop(kenney_fence_scene, preload("res://assets/textures/field/timber.tres"))
@@ -427,12 +485,14 @@ func _init_posko_and_fences(width: int, height: int) -> void:
 		fn_left.rotation.y = PI * 0.5
 		fn_left.position = Vector3(-0.05, 0.0, float(y) * cell_sz)
 		props_container.add_child(fn_left)
+		_add_obstacle(fn_left, ObstacleShape.CONCAVE)
 
 		var fn_right: Node3D = _textured_prop(kenney_fence_scene, preload("res://assets/textures/field/timber.tres"))
 		fn_right.scale = Vector3(cell_sz, cell_sz, cell_sz)
 		fn_right.rotation.y = -PI * 0.5
 		fn_right.position = Vector3(float(width) * cell_sz - cell_sz * 0.05, 0.0, float(y) * cell_sz)
 		props_container.add_child(fn_right)
+		_add_obstacle(fn_right, ObstacleShape.CONCAVE)
 
 func _create_enterable_outpost() -> void:
 	# All procedural vegetation and their colliders are excluded during generation
@@ -497,13 +557,10 @@ func _on_well_placed(pos: Vector2i) -> void:
 		return
 	var well_inst: Node3D = water_well_scene.instantiate() as Node3D
 	well_inst.position = Vector3(float(pos.x) * GameState.CELL_SIZE, 0.0, float(pos.y) * GameState.CELL_SIZE)
-	well_inst.scale = Vector3(0.05, 0.05, 0.05)
 	props_container.add_child(well_inst)
 	well_nodes[pos] = well_inst
-	var tw: Tween = create_tween()
-	tw.set_trans(Tween.TRANS_BACK)
-	tw.set_ease(Tween.EASE_OUT)
-	tw.tween_property(well_inst, "scale", Vector3.ONE, 0.25)
+	for part_name: String in ["StoneFoundation", "EdgeRockA", "EdgeRockB", "WaterTank", "PumpEngine", "SuctionPipe"]:
+		_add_obstacle(well_inst.get_node(part_name))
 	if cell_visual_nodes.has(pos):
 		var holder: Node3D = cell_visual_nodes[pos]
 		var tree_h: Node3D = holder.get_node_or_null("TreeHolder")
@@ -587,13 +644,10 @@ func _update_cell_visual(pos: Vector2i, cell: PeatCellData) -> void:
 	if cell.is_firebreak and not trench_nodes.has(pos):
 		var trench_inst: Node3D = firebreak_trench_scene.instantiate() as Node3D
 		trench_inst.position = Vector3(float(pos.x) * GameState.CELL_SIZE, 0.0, float(pos.y) * GameState.CELL_SIZE)
-		trench_inst.scale = Vector3(1.0, 0.05, 1.0)
 		props_container.add_child(trench_inst)
 		trench_nodes[pos] = trench_inst
-		var tw_t: Tween = create_tween()
-		tw_t.set_trans(Tween.TRANS_BACK)
-		tw_t.set_ease(Tween.EASE_OUT)
-		tw_t.tween_property(trench_inst, "scale", Vector3.ONE, 0.22)
+		_add_obstacle(trench_inst.get_node("CornerRockA"))
+		_add_obstacle(trench_inst.get_node("CornerRockB"))
 
 	if cell_visual_nodes.has(pos):
 		var cell_holder: Node3D = cell_visual_nodes[pos]
@@ -606,29 +660,26 @@ func _update_cell_visual(pos: Vector2i, cell: PeatCellData) -> void:
 				tree_holder.process_mode = Node.PROCESS_MODE_DISABLED
 			if plant_holder != null:
 				plant_holder.visible = false
+				plant_holder.process_mode = Node.PROCESS_MODE_DISABLED
 		else:
 			if tree_holder != null:
 				tree_holder.visible = true
 				tree_holder.process_mode = Node.PROCESS_MODE_INHERIT
-				if cell.is_burnt and not cell.is_burning():
-					if tree_holder.get_child_count() > 0:
-						var first_tree: Node3D = tree_holder.get_child(0)
-						if not first_tree.name.begins_with("DeadTree") and not first_tree.name.begins_with("TreeCollider"):
-							var old_rot: float = first_tree.rotation.y
-							var old_pos: Vector3 = first_tree.position
-							first_tree.queue_free()
-							var dead_inst: Node3D = _make_vegetation(dead_trees[0])
-							dead_inst.name = "DeadTree"
-							dead_inst.rotation.y = old_rot
-							dead_inst.position = old_pos
-							dead_inst.scale = Vector3(0.05, 0.05, 0.05)
-							tree_holder.add_child(dead_inst)
-							var tw_d: Tween = create_tween()
-							tw_d.set_trans(Tween.TRANS_QUAD)
-							tw_d.set_ease(Tween.EASE_OUT)
-							tw_d.tween_property(dead_inst, "scale", Vector3(1.05, 1.30, 1.05), 0.24)
+				if cell.is_burnt and not cell.is_burning() and tree_holder.get_child_count() > 0:
+					var tree: Node3D = tree_holder.get_child(0) as Node3D
+					if tree.name != &"DeadTree":
+						var dead_tree: Node3D = _make_vegetation(dead_trees[0])
+						dead_tree.name = "DeadTree"
+						dead_tree.position = tree.position
+						dead_tree.rotation = tree.rotation
+						dead_tree.scale = Vector3(1.05, 1.30, 1.05)
+						tree_holder.remove_child(tree)
+						tree.queue_free()
+						tree_holder.add_child(dead_tree)
+						_add_obstacle(dead_tree, ObstacleShape.TRUNK)
 			if plant_holder != null:
 				plant_holder.visible = not cell.is_burnt
+				plant_holder.process_mode = Node.PROCESS_MODE_DISABLED if cell.is_burnt else Node.PROCESS_MODE_INHERIT
 
 	_sync_cell_vfx(pos, cell)
 

@@ -1,4 +1,4 @@
-# simulation/player/player_controller_3d.gd - Kontroler First-Person (FPS) anti-jatuh dengan gerak akselerasi halus, head-bob, strafe-tilt, sprint FOV, weapon sway, dan raycast 7.5m.
+# simulation/player/player_controller_3d.gd - Mengatur gerakan, kamera FPS/TPP, dan interaksi alat pemain.
 class_name PlayerController3D
 extends CharacterBody3D
 
@@ -25,9 +25,14 @@ var third_person_arm: SpringArm3D
 var third_person_camera: Camera3D
 var firefighter_avatar: FirefighterAvatar3D
 var camera_hint_timer: float = 0.0
+var yaw_target: float = 0.0
+var pitch_target: float = 0.0
+var jump_was_pressed: bool = false
+var camera_stride: float = 0.0
 
 func _ready() -> void:
-	floor_snap_length = 0.3
+	yaw_target = rotation.y
+	pitch_target = head_node.rotation.x
 	_create_third_person_rig()
 
 func set_grid_simulator(simulator: GridSimulator) -> void:
@@ -39,6 +44,9 @@ func set_spawn_position(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	rotation.y = PI
 	head_node.rotation.x = deg_to_rad(-12.0)
+	yaw_target = rotation.y
+	pitch_target = head_node.rotation.x
+	reset_physics_interpolation()
 
 func activate_fps_camera() -> void:
 	if third_person_enabled and third_person_camera != null:
@@ -56,9 +64,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = GameState.mouse_sensitivity
-		rotate_y(-event.relative.x * sens)
-		head_node.rotate_x(-event.relative.y * sens)
-		head_node.rotation.x = clampf(head_node.rotation.x, deg_to_rad(-82.0), deg_to_rad(82.0))
+		yaw_target = wrapf(yaw_target - event.relative.x * sens, -PI, PI)
+		pitch_target = clampf(pitch_target - event.relative.y * sens, deg_to_rad(-82.0), deg_to_rad(82.0))
 		if held_tools != null:
 			held_tools.apply_mouse_sway(event.relative)
 
@@ -83,56 +90,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			EventBus.cell_clicked.emit(current_targeted_cell)
 
 func _physics_process(delta: float) -> void:
-	if tactical_map_open:
-		if firefighter_avatar != null:
-			firefighter_avatar.set_action_state(GameState.current_tool, false)
-		if grid_simulator != null:
+	var jump_pressed: bool = Input.is_key_pressed(KEY_SPACE)
+	var jump_requested: bool = jump_pressed and not jump_was_pressed
+	jump_was_pressed = jump_pressed
+	if tactical_map_open or GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		yaw_target = rotation.y
+		pitch_target = head_node.rotation.x
+		firefighter_avatar.set_action_state(GameState.current_tool, false)
+		held_tools.set_movement_state(false, false)
+		if tactical_map_open and grid_simulator != null:
 			grid_simulator.cancel_injection()
-		if held_tools != null:
-			held_tools.set_movement_state(false, false)
-		return
-	if GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS:
-		if firefighter_avatar != null:
-			firefighter_avatar.set_action_state(GameState.current_tool, false)
-		if held_tools != null:
-			held_tools.set_movement_state(false, false)
 		return
 
 	if global_position.y < -1.0:
-		global_position = safe_spawn_pos
-		velocity = Vector3.ZERO
+		set_spawn_position(safe_spawn_pos)
 
-	if not is_on_floor():
-		velocity.y -= gravity * delta
+	var look_weight: float = 1.0 - exp(-40.0 * delta)
+	rotation.y = lerp_angle(rotation.y, yaw_target, look_weight)
+	head_node.rotation.x = lerpf(head_node.rotation.x, pitch_target, look_weight)
 
-	if Input.is_key_pressed(KEY_SPACE) and is_on_floor():
-		velocity.y = jump_velocity
-
-	var input_dir: Vector2 = Vector2.ZERO
-	if Input.is_key_pressed(KEY_W):
-		input_dir.y -= 1.0
-	if Input.is_key_pressed(KEY_S):
-		input_dir.y += 1.0
-	if Input.is_key_pressed(KEY_A):
-		input_dir.x -= 1.0
-	if Input.is_key_pressed(KEY_D):
-		input_dir.x += 1.0
-
-	var move_direction: Vector3 = (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var is_moving: bool = move_direction.length_squared() > 0.0
-	var is_sprinting: bool = is_moving and Input.is_key_pressed(KEY_SHIFT)
-	var current_speed: float = sprint_speed if is_sprinting else walk_speed
-
-	var target_vx: float = move_direction.x * current_speed
-	var target_vz: float = move_direction.z * current_speed
-	var accel_rate: float = 11.0 if is_moving else 9.0
-	velocity.x = lerpf(velocity.x, target_vx, clampf(delta * accel_rate, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, target_vz, clampf(delta * accel_rate, 0.0, 1.0))
-
-	move_and_slide()
-	_update_camera_feel(delta, input_dir, is_moving, is_sprinting)
-	if firefighter_avatar != null:
-		firefighter_avatar.animate_movement(delta, is_moving, is_sprinting)
+	var input_dir: Vector2 = Vector2(
+		float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
+		float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
+	)
+	var wants_sprint: bool = not input_dir.is_zero_approx() and Input.is_key_pressed(KEY_SHIFT)
+	_move_player(delta, input_dir, wants_sprint, jump_requested)
+	var travel: Vector3 = get_real_velocity()
+	var ground_speed: float = Vector2(travel.x, travel.z).length() if is_on_floor() else 0.0
+	var is_moving: bool = ground_speed > 0.12
+	var is_sprinting: bool = wants_sprint and ground_speed > walk_speed
+	_update_camera_feel(delta, ground_speed, is_sprinting)
+	firefighter_avatar.animate_movement(delta, is_moving, is_sprinting)
+	interaction_ray.force_raycast_update()
 	_update_raycast_targeting()
 	_sync_visual_tool_target()
 	_check_well_proximity(delta)
@@ -153,18 +144,32 @@ func _physics_process(delta: float) -> void:
 	if firefighter_avatar != null:
 		firefighter_avatar.set_action_state(GameState.current_tool, is_acting)
 
-func _update_camera_feel(delta: float, input_dir: Vector2, is_moving: bool, is_sprinting: bool) -> void:
-	var target_head_y: float = 1.60
-	if is_moving and is_on_floor():
-		head_bob_time += delta * (11.5 if is_sprinting else 8.5)
-		target_head_y += sin(head_bob_time) * (0.048 if is_sprinting else 0.030)
-	head_node.position.y = lerpf(head_node.position.y, target_head_y, clampf(delta * 12.0, 0.0, 1.0))
+func _move_player(delta: float, input_dir: Vector2, sprinting: bool, jump_requested: bool) -> void:
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	elif jump_requested:
+		velocity.y = jump_velocity
 
-	if camera_node != null:
-		var target_roll: float = -input_dir.x * 0.022
-		camera_node.rotation.z = lerpf(camera_node.rotation.z, target_roll, clampf(delta * 10.0, 0.0, 1.0))
-		var target_fov: float = 79.0 if is_sprinting else 74.0
-		camera_node.fov = lerpf(camera_node.fov, target_fov, clampf(delta * 8.0, 0.0, 1.0))
+	var direction: Vector3 = basis * Vector3(input_dir.x, 0.0, input_dir.y).normalized()
+	var speed: float = sprint_speed if sprinting else walk_speed
+	var target: Vector2 = Vector2(direction.x, direction.z) * speed
+	var horizontal: Vector2 = Vector2(velocity.x, velocity.z)
+	var acceleration: float = 28.0 if not input_dir.is_zero_approx() else 36.0
+	if not is_on_floor():
+		acceleration *= 0.48
+	horizontal = horizontal.move_toward(target, delta * acceleration)
+	velocity.x = horizontal.x
+	velocity.z = horizontal.y
+	move_and_slide()
+
+func _update_camera_feel(delta: float, ground_speed: float, sprinting: bool) -> void:
+	var weight: float = 1.0 - exp(-13.0 * delta)
+	camera_stride = lerpf(camera_stride, clampf(ground_speed / walk_speed, 0.0, 1.3), weight)
+	head_bob_time = fmod(head_bob_time + delta * ground_speed * 1.6, TAU)
+	head_node.position.y = lerpf(head_node.position.y, 1.6 + sin(head_bob_time) * 0.021 * camera_stride, weight)
+	var lateral_speed: float = get_real_velocity().dot(basis.x)
+	camera_node.rotation.z = lerpf(camera_node.rotation.z, -clampf(lateral_speed / walk_speed, -1.0, 1.0) * 0.016, weight)
+	camera_node.fov = lerpf(camera_node.fov, 78.0 if sprinting else 74.0, 1.0 - exp(-7.0 * delta))
 
 func _update_raycast_targeting() -> void:
 	var has_hit: bool = false
@@ -182,7 +187,7 @@ func _update_raycast_targeting() -> void:
 			if global_position.distance_to(candidate) <= 8.0:
 				hit_pos = candidate
 				has_hit = true
-	elif interaction_ray != null and interaction_ray.is_colliding():
+	elif interaction_ray.is_colliding():
 		hit_pos = interaction_ray.get_collision_point()
 		has_hit = true
 	elif camera_node != null:
@@ -257,15 +262,17 @@ func _refill_nearby_well(requested: float) -> float:
 				return transferred
 	return 0.0
 
-# TPP has a spring-arm anti-clipping camera and a visual-only character rig.
-# The original CharacterBody3D collider, gameplay tools and hotkeys remain unchanged.
 func _create_third_person_rig() -> void:
 	third_person_arm = SpringArm3D.new()
 	third_person_arm.name = "ThirdPersonSpringArm"
 	third_person_arm.spring_length = 4.3
 	third_person_arm.margin = 0.18
-	third_person_arm.collision_mask = 1
-	third_person_arm.position = Vector3(0.48, -0.02, 0.0)
+	third_person_arm.collision_mask = collision_mask
+	var camera_probe: SphereShape3D = SphereShape3D.new()
+	camera_probe.radius = 0.18
+	third_person_arm.shape = camera_probe
+	third_person_arm.position = Vector3(0.16, -0.02, 0.0)
+	third_person_arm.add_excluded_object(get_rid())
 	head_node.add_child(third_person_arm)
 	third_person_camera = Camera3D.new()
 	third_person_camera.name = "ThirdPersonCamera"

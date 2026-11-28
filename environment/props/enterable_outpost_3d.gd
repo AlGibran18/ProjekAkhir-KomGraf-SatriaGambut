@@ -14,7 +14,6 @@ var door_hinge: Node3D
 var door_tween: Tween
 var door_open: bool = false
 var door_target_player: Node3D
-var door_leaf_collision: CollisionShape3D
 var door_prompt_layer: CanvasLayer
 var door_prompt: Label
 const DOOR_OPEN_RADIUS: float = 5.0
@@ -42,7 +41,7 @@ func _ready() -> void:
 func _build_outpost() -> void:
 	# Open entrance points toward the player's north-side starting area (-Z).
 	# Coordinates are relative to scene placement at Vector3(24, 0, 8.2).
-	_solid("RaisedFloor", Vector3(0, 0.06, 0), Vector3(7.0, 0.12, 7.2), floor_mat)
+	_solid("RaisedFloor", Vector3(0, 0.022, 0), Vector3(7.0, 0.044, 7.2), floor_mat)
 	_solid("BackWall", Vector3(0, 1.60, 3.55), Vector3(7.0, 3.20, 0.18), wall)
 	_solid("WestWall", Vector3(-3.48, 1.60, 0), Vector3(0.18, 3.20, 7.2), wall)
 	_solid("EastWall", Vector3(3.48, 1.60, 0), Vector3(0.18, 3.20, 7.2), wall)
@@ -83,8 +82,8 @@ func _build_outpost() -> void:
 	_visual("MapGridH2", Vector3(0, 1.86, 3.34), Vector3(2.70, 0.025, 0.03), accent)
 	_visual("MapGridV1", Vector3(-0.70, 1.75, 3.34), Vector3(0.025, 1.16, 0.03), accent)
 	_visual("MapGridV2", Vector3(0.70, 1.75, 3.34), Vector3(0.025, 1.16, 0.03), accent)
-	_visual("StorageShelf", Vector3(-2.70, 1.24, 1.70), Vector3(0.65, 0.13, 2.00), timber)
-	_visual("SupplyCase", Vector3(-2.70, 1.54, 1.70), Vector3(0.50, 0.49, 0.60), accent)
+	_solid("StorageShelf", Vector3(-2.70, 1.24, 1.70), Vector3(0.65, 0.13, 2.00), timber)
+	_solid("SupplyCase", Vector3(-2.70, 1.54, 1.70), Vector3(0.50, 0.49, 0.60), accent)
 	_visual("RadioBase", Vector3(1.80, 1.07, 1.1), Vector3(0.31, 0.23, 0.19), dark_mat())
 	_visual("RadioAntenna", Vector3(1.8, 1.28, 1.1), Vector3(0.025, 0.27, 0.025), accent)
 	var light: OmniLight3D = OmniLight3D.new()
@@ -112,7 +111,9 @@ func _create_animated_door() -> void:
 	add_child(door_hinge)
 	var leaf: AnimatableBody3D = AnimatableBody3D.new()
 	leaf.name = "DoorLeafCollider"
-	leaf.collision_layer = 1
+	leaf.collision_layer = 4
+	leaf.collision_mask = 0
+	leaf.sync_to_physics = false
 	leaf.position = Vector3(1.05, 1.12, 0.0)
 	door_hinge.add_child(leaf)
 	var mesh: MeshInstance3D = MeshInstance3D.new()
@@ -127,7 +128,6 @@ func _create_animated_door() -> void:
 	shape.size = Vector3(2.10, 2.24, 0.11)
 	collision.shape = shape
 	leaf.add_child(collision)
-	door_leaf_collision = collision
 	# Highlight strips and door latch follow the hinge.
 	var knob: MeshInstance3D = MeshInstance3D.new()
 	knob.name = "DoorLatch"
@@ -233,11 +233,7 @@ func _set_door_open(open: bool) -> void:
 	if door_tween != null and door_tween.is_running():
 		door_tween.kill()
 	door_transitioning = true
-	# Collision is solid only when the door is fully closed. During either
-	# swing the visual leaf is non-colliding: it cannot push or trap the player.
-	if door_leaf_collision != null:
-		door_leaf_collision.set_deferred("disabled", true)
-	door_tween = create_tween()
+	door_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	door_tween.set_trans(Tween.TRANS_SINE)
 	door_tween.set_ease(Tween.EASE_IN_OUT)
 	door_tween.tween_property(door_hinge, "rotation:y", deg_to_rad(-105.0) if open else 0.0, DOOR_SWING_TIME)
@@ -245,9 +241,6 @@ func _set_door_open(open: bool) -> void:
 		if door_open != open:
 			return
 		door_transitioning = false
-		# Invariant: an open door never has a hidden collision blocker.
-		if door_leaf_collision != null:
-			door_leaf_collision.set_deferred("disabled", open)
 	)
 
 func _material(color: Color, surface: StandardMaterial3D = preload("res://assets/textures/field/alloy.tres")) -> StandardMaterial3D:
