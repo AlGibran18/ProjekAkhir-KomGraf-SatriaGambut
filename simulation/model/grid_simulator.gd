@@ -4,7 +4,7 @@ extends Node
 
 @export var grid_width: int = 16
 @export var grid_height: int = 16
-@export var tick_interval_sec: float = 1.6
+@export var tick_interval_sec: float = 2.4
 
 var cells: Dictionary = {}
 var tick_timer: float = 0.0
@@ -159,30 +159,35 @@ func _simulate_tick() -> void:
 			continue
 
 		if cell.is_burning():
-			cell.soil_moisture = maxf(0.05, cell.soil_moisture - 0.015)
-			cell.water_table = maxf(-80.0, cell.water_table - 0.4)
+			cell.soil_moisture = maxf(0.05, cell.soil_moisture - 0.012)
+			cell.water_table = maxf(-80.0, cell.water_table - 0.35)
 			cell.recalculate_pfvi()
 
-			var neighbors: Array[Vector2i] = _get_neighbors(pos)
-			for n_pos in neighbors:
-				var n_cell: PeatCellData = cells[n_pos]
-				if n_cell.is_firebreak or n_cell.has_well or n_cell.is_burning():
-					continue
+			if cell.surface_fire >= 45.0:
+				var intensity_factor: float = clampf(cell.surface_fire / 100.0, 0.4, 1.0)
+				var neighbors: Array[Vector2i] = _get_neighbors(pos)
+				for n_pos in neighbors:
+					var n_cell: PeatCellData = cells[n_pos]
+					if n_cell.is_firebreak or n_cell.has_well or n_cell.is_burning():
+						continue
 
-				var wind_offset: Vector2 = Vector2(n_pos - pos).normalized()
-				var wind_alignment: float = maxf(0.0, wind_offset.dot(GameState.wind_direction))
-				var risk_factor: float = clampf(n_cell.pfvi_score / 300.0, 0.0, 1.0)
-				var wind_strength: float = clampf(GameState.wind_speed_kmh / 15.0, 0.35, 2.0)
-				var rain_suppression: float = clampf(1.0 - GameState.global_rainfall_rate * 0.065, 0.3, 1.0)
-				var base_chance: float = (0.03 + (wind_alignment * 0.14 * wind_strength) + (risk_factor * 0.14)) * GameState.spread_multiplier * rain_suppression
+					var wind_offset: Vector2 = Vector2(n_pos - pos).normalized()
+					var wind_alignment: float = maxf(0.0, wind_offset.dot(GameState.wind_direction))
+					var risk_factor: float = clampf(n_cell.pfvi_score / 300.0, 0.0, 1.0)
+					var wind_strength: float = clampf(GameState.wind_speed_kmh / 16.0, 0.35, 1.8)
+					var rain_suppression: float = clampf(1.0 - GameState.global_rainfall_rate * 0.07, 0.25, 1.0)
+					var base_chance: float = (0.012 + (wind_alignment * 0.10 * wind_strength) + (risk_factor * 0.08)) * GameState.spread_multiplier * rain_suppression * intensity_factor
 
-				if n_cell.soil_moisture < 0.42 and randf() < base_chance:
-					pending_ignitions.append(n_pos)
+					if n_cell.soil_moisture >= 0.36:
+						n_cell.soil_moisture = maxf(0.20, n_cell.soil_moisture - (0.012 * (0.4 + wind_alignment)))
+						n_cell.recalculate_pfvi()
+					elif randf() < base_chance:
+						pending_ignitions.append(n_pos)
 
 		if cell.has_ember():
-			cell.soil_moisture = maxf(0.04, cell.soil_moisture - 0.010)
-			if cell.surface_fire <= 0.0 and cell.soil_moisture < 0.22 and randf() < (0.14 * GameState.spread_multiplier):
-				cell.surface_fire = 55.0
+			cell.soil_moisture = maxf(0.04, cell.soil_moisture - 0.008)
+			if cell.surface_fire <= 0.0 and cell.subsurface_ember >= 30.0 and cell.soil_moisture < 0.18 and randf() < (0.06 * GameState.spread_multiplier):
+				cell.surface_fire = 50.0
 				EventBus.cell_state_updated.emit(pos, cell)
 				EventBus.educational_toast.emit("RE-IGNITION! Bara bawah gambut di petak (%d, %d) menyala kembali ke permukaan!" % [pos.x, pos.y], true)
 
@@ -191,23 +196,37 @@ func _simulate_tick() -> void:
 				var sub_cell: PeatCellData = cells[sub_pos]
 				if sub_cell.has_ember() or sub_cell.is_firebreak or sub_cell.has_well:
 					continue
-				if sub_cell.soil_moisture < 0.28 and randf() < (0.06 * GameState.spread_multiplier * clampf(1.0 - GameState.global_rainfall_rate * 0.05, 0.3, 1.0)):
+				if sub_cell.pfvi_score >= 140.0 and sub_cell.soil_moisture < 0.24 and randf() < (0.025 * GameState.spread_multiplier * clampf(1.0 - GameState.global_rainfall_rate * 0.05, 0.3, 1.0)):
 					pending_ember_spreads.append(sub_pos)
 
+	var max_ignitions: int = 2 if GameState.current_level_index == 0 else 3
+	var ignitions_applied: int = 0
 	for ignite_pos in pending_ignitions:
+		if ignitions_applied >= max_ignitions:
+			break
 		if cells.has(ignite_pos):
 			var target: PeatCellData = cells[ignite_pos]
 			if not target.is_burning():
-				target.ignite(80.0, 65.0)
+				var ember_seed: float = 0.0
+				if target.pfvi_score >= 151.0 or target.peat_depth >= 1.75:
+					if GameState.current_level_index > 0 or randf() < 0.45:
+						ember_seed = clampf(40.0 + (target.peat_depth * 12.0), 40.0, 70.0)
+				target.ignite(55.0, ember_seed)
 				EventBus.cell_state_updated.emit(ignite_pos, target)
 				EventBus.fire_ignited.emit(ignite_pos)
+				ignitions_applied += 1
 
+	var max_ember_spreads: int = 2
+	var ember_spreads_applied: int = 0
 	for ember_pos in pending_ember_spreads:
+		if ember_spreads_applied >= max_ember_spreads:
+			break
 		if cells.has(ember_pos):
 			var target_sub: PeatCellData = cells[ember_pos]
 			if not target_sub.has_ember():
-				target_sub.subsurface_ember = 55.0
+				target_sub.subsurface_ember = 45.0
 				EventBus.cell_state_updated.emit(ember_pos, target_sub)
+				ember_spreads_applied += 1
 
 	_update_stats()
 	_check_station_status()
