@@ -69,11 +69,9 @@ func apply_peat_spear(delta_progress: float) -> bool:
 	return false
 
 func make_firebreak() -> bool:
-	if is_firebreak or has_well or is_burning():
+	if is_firebreak or has_well or is_active_hazard():
 		return false
 	is_firebreak = true
-	surface_fire = 0.0
-	subsurface_ember = 0.0
 	injection_progress = 0.0
 	water_table = maxf(water_table, -25.0)
 	recalculate_pfvi()

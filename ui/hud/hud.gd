@@ -37,6 +37,12 @@ var danger_overlay: ColorRect
 var expanded_map: Control
 var expanded_map_canvas: Control
 var map_is_open: bool = false
+var crew_order: Callable
+var helicopter_order: Callable
+var helicopter_order_button: Button
+var crew_selection: Vector2i = Vector2i(-1, -1)
+var crew_order_button: Button
+var crew_order_status: Label
 var previous_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var nav_cell: Vector2i = Vector2i(-1, -1)
 var nav_category: String = ""
@@ -338,6 +344,7 @@ func _process(delta: float) -> void:
 			_hide_toast()
 	if map_is_open and expanded_map_canvas != null:
 		expanded_map_canvas.queue_redraw()
+		_update_crew_order_button()
 	minimap_timer += delta
 	if minimap_timer >= 0.12:
 		minimap_timer = 0.0
@@ -482,6 +489,9 @@ func _toggle_map(open: bool) -> void:
 		var player: PlayerController3D = player_node as PlayerController3D
 		player.tactical_map_open = open
 	if open:
+		crew_selection = Vector2i(-1, -1)
+		crew_order_status.text = "Pilih hotspot kuning untuk memberi perintah."
+		_update_crew_order_button()
 		previous_mouse_mode = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
@@ -520,11 +530,68 @@ func _create_expanded_map() -> void:
 	expanded_map_canvas.custom_minimum_size = Vector2(470.0, 470.0)
 	expanded_map_canvas.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	expanded_map_canvas.draw.connect(_draw_expanded_map)
+	expanded_map_canvas.gui_input.connect(_select_crew_target)
 	body.add_child(expanded_map_canvas)
-	var footer: Label = _make_label("M / Esc  tutup      Kuning  api      Biru  sumur      Hijau  pos", 18, Color(0.9, 0.94, 0.82))
+	var actions: HBoxContainer = HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	body.add_child(actions)
+	crew_order_button = Button.new()
+	crew_order_button.text = "Prioritaskan area ini"
+	crew_order_button.disabled = true
+	crew_order_button.pressed.connect(_confirm_crew_order)
+	actions.add_child(crew_order_button)
+	helicopter_order_button = Button.new()
+	helicopter_order_button.disabled = true
+	helicopter_order_button.text = "Panggil helikopter"
+	helicopter_order_button.pressed.connect(_confirm_helicopter_order)
+	actions.add_child(helicopter_order_button)
+	crew_order_status = _make_label("", 18, UiStyle.CREAM)
+	crew_order_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(crew_order_status)
+	var footer: Label = _make_label("M / Esc  tutup    Kuning  api    Biru  sumur    Hijau  pos    Kotak merah muda  tanda regu", 18, Color(0.9, 0.94, 0.82))
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(footer)
 	expanded_map.visible = false
+
+func _select_crew_target(event: InputEvent) -> void:
+	if grid_simulator == null or not event is InputEventMouseButton:
+		return
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	if click.button_index != MOUSE_BUTTON_LEFT or not click.pressed:
+		return
+	var relative: Vector2 = click.position / expanded_map_canvas.size
+	crew_selection = Vector2i(
+		floori(relative.x * grid_simulator.grid_width),
+		floori(relative.y * grid_simulator.grid_height)
+	)
+	_update_crew_order_button()
+	crew_order_status.text = "Pilih petak yang masih berapi." if crew_order_button.disabled else "Sasaran (%d, %d)" % [crew_selection.x, crew_selection.y]
+	expanded_map_canvas.accept_event()
+
+func _update_crew_order_button() -> void:
+	var cell: PeatCellData = grid_simulator.get_cell_data(crew_selection) if grid_simulator != null else null
+	crew_order_button.disabled = not crew_order.is_valid() or cell == null or not cell.is_burning()
+	if grid_simulator == null:
+		return
+	helicopter_order_button.disabled = not helicopter_order.is_valid() or not grid_simulator.can_request_helicopter(crew_selection)
+	var required: int = grid_simulator.helicopter_required_hotspots
+	var cleared: int = grid_simulator.player_cleared_hotspots.size()
+	if grid_simulator.helicopter_dispatched:
+		helicopter_order_button.text = "Helikopter sudah dipanggil"
+	elif cleared < required:
+		helicopter_order_button.text = "Helikopter (%d/%d hotspot)" % [cleared, required]
+	else:
+		helicopter_order_button.text = "Panggil helikopter"
+
+func _confirm_helicopter_order() -> void:
+	if map_is_open and helicopter_order.is_valid():
+		crew_order_status.text = helicopter_order.call(crew_selection)
+		_update_crew_order_button()
+
+func _confirm_crew_order() -> void:
+	if map_is_open and crew_order.is_valid():
+		crew_order_status.text = crew_order.call(crew_selection)
 
 func _on_navigator_target_changed(cell: Vector2i, category: String) -> void:
 	nav_cell = cell
@@ -536,6 +603,19 @@ func _on_navigator_target_changed(cell: Vector2i, category: String) -> void:
 func _draw_expanded_map() -> void:
 	if expanded_map_canvas != null:
 		_draw_radar(expanded_map_canvas, true)
+		if grid_simulator == null:
+			return
+		var step: Vector2 = expanded_map_canvas.size / Vector2(grid_simulator.grid_width, grid_simulator.grid_height)
+		var drop: Rect2i = grid_simulator.helicopter_active_area
+		if grid_simulator.can_request_helicopter(crew_selection):
+			drop = grid_simulator.helicopter_drop_area(crew_selection)
+		if drop.has_area():
+			var strip: Rect2 = Rect2(Vector2(drop.position) * step, Vector2(drop.size) * step)
+			expanded_map_canvas.draw_rect(strip, Color(0.25, 0.78, 1.0, 0.22))
+			expanded_map_canvas.draw_rect(strip, Color(0.45, 0.88, 1.0), false, 2.0)
+		if grid_simulator.get_cell_data(crew_selection) != null:
+			var box: Rect2 = Rect2(Vector2(crew_selection) * step, step)
+			expanded_map_canvas.draw_rect(box, Color.WHITE, false, 2.0)
 
 func _on_minimap_draw() -> void:
 	_draw_radar(minimap_canvas, false)
@@ -588,6 +668,17 @@ func _draw_radar(canvas: Control, expanded: bool) -> void:
 		var fire_color: Color = Color(1.0, 0.75, 0.18) if cell.is_burning() else Color(0.98, 0.26, 0.43)
 		canvas.draw_circle(at, radius, fire_color)
 		canvas.draw_arc(at, radius * 1.65, 0.0, TAU, 20, fire_color * Color(1, 1, 1, 0.55), 1.3)
+	for reported: Vector2i in grid_simulator.crew_reported_fires.values():
+		var reported_cell: PeatCellData = grid_simulator.get_cell_data(reported)
+		if reported_cell != null and reported_cell.is_burning():
+			var ping: Vector2 = Vector2((float(reported.x) + 0.5) * cell_w, (float(reported.y) + 0.5) * cell_h)
+			canvas.draw_arc(ping, 13.0 if expanded else 6.5, 0.0, TAU, 24, Color(0.31, 0.86, 1.0), 2.0)
+	var marked: Vector2i = grid_simulator.crew_marked_ember
+	var marked_cell: PeatCellData = grid_simulator.get_cell_data(marked)
+	if marked_cell != null and marked_cell.has_ember():
+		var center: Vector2 = Vector2((float(marked.x) + 0.5) * cell_w, (float(marked.y) + 0.5) * cell_h)
+		var edge: float = 8.0 if expanded else 4.0
+		canvas.draw_rect(Rect2(center - Vector2.ONE * edge, Vector2.ONE * edge * 2.0), Color(1.0, 0.53, 0.78), false, 2.0)
 	if player_node != null:
 		var cx: float = (player_node.global_position.x / GameState.CELL_SIZE + 0.5) * cell_w
 		var cy: float = (player_node.global_position.z / GameState.CELL_SIZE + 0.5) * cell_h

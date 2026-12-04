@@ -7,14 +7,10 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2-478CBF?style=flat-square&logo=godotengine&logoColor=white" alt="Godot 4.7.2" />
   <img src="https://img.shields.io/badge/Language-GDScript-355570?style=flat-square" alt="GDScript" />
-  <img src="https://img.shields.io/badge/Renderer-GL%20Compatibility-558B2F?style=flat-square" alt="GL Compatibility" />
+  <img src="https://img.shields.io/badge/Renderer-Forward%2B-558B2F?style=flat-square" alt="Forward+" />
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=flat-square" alt="Windows" />
   <img src="https://img.shields.io/badge/Mode-Offline-2E7D32?style=flat-square" alt="Offline" />
-  <img src="https://img.shields.io/badge/Development-V8.6%20Cinematic%20Menu-F57C00?style=flat-square" alt="Development V8.6" />
 </p>
-
-> [!IMPORTANT]
-> **Status repository:** README di branch `main` ini merupakan **dokumentasi proyek dan rangkuman perkembangan hingga V8.6**. Implementasi fitur-fitur terbaru masih berada pada branch pengembangan **[`feature/animated-outpost-modern-menu-arrow-v8-6`](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/tree/feature/animated-outpost-modern-menu-arrow-v8-6)** dan **[draft Pull Request #18](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/pull/18)**. **Kode di `main` belum otomatis mencakup semua fitur di bawah ini**. Untuk mencoba versi terkini, gunakan branch V8.6, bukan ZIP `main`. Pengujian keseluruhan V8.6 dan merge final belum dinyatakan selesai.
 
 ## Tentang game
 
@@ -30,7 +26,7 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 4. **Navigasi dan pemantauan:** baca tactical radar, buka peta besar, gunakan panduan arah H, dan awasi stok air, hotspot, risiko, cuaca, dan karbon.
 5. **Evaluasi:** selesaikan misi sampai menang/kalah **atau hentikan secara sukarela** untuk melihat hasil sementara. Lihat grafik perubahan kondisi dan ekspor laporan misi.
 
-## Fitur utama (versi pengembangan terbaru)
+## Fitur utama
 
 ### Simulasi kebakaran & strategi
 - **Model PFVI** untuk kategori risiko gambut, visualisasi peta perencanaan, dan informasi per petak.
@@ -39,6 +35,18 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 - **Mode Thermal `[Tab]`** untuk menampilkan risiko dan mendeteksi bara tersembunyi.
 - **Pengelolaan air**: kapasitas tangki, sumur portabel dengan cadangan terbatas, dan pengisian ulang `[E]` saat dekat sumur.
 - **Tiga skenario**: *Bara Tersembunyi (Tutorial)*, *Sabangau Kritis (PFVI 282)*, dan *Musim El Niño (Ekstrem)*.
+
+### Regu pemadam dan bantuan udara
+
+| Skenario | Dukungan regu | Syarat memanggil helikopter |
+| :--- | :--- | :--- |
+| **Bara Tersembunyi** | Dua penyemprot, satu pencari bara, dan satu pengawas. | Selesaikan 1 hotspot. |
+| **Sabangau Kritis** | Dua penyemprot menjaga jalur menuju sumur, dibantu satu pengawas. | Selesaikan 2 hotspot. |
+| **Musim El Niño** | Satu penyemprot dengan suplai lebih terbatas, dibantu dua pengawas. | Selesaikan 3 hotspot. |
+
+Petugas patroli mengikuti rute mengelilingi posko. Untuk mengarahkan penyemprot, tekan **M**, pilih petak yang masih berapi, lalu klik **Prioritaskan area ini**.
+
+Setelah jumlah hotspot yang diselesaikan pemain mencapai syarat skenario, buka **Peta Operasi [M]**, pilih petak yang masih berapi, lalu klik **Panggil helikopter**. Peta menandai jalur jatuh air. Helikopter tersedia sekali per misi dan menyiram api permukaan di sepanjang lintasannya. Gunakan **Thermal [Tab]** dan **Tombak Gambut [3]** untuk menangani bara bawah permukaan.
 
 ### Eksplorasi, karakter & lingkungan 3D
 - **FPS / TPP `[V]`**: perpindahan sudut pandang mata ke kamera belakang karakter menggunakan SpringArm3D.
@@ -49,7 +57,7 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 - **Posko operasi yang dapat dimasuki** dengan meja, radio, papan taktis, perlengkapan, lampu indikator, dan **pintu otomatis beranimasi**. Pintu membuka ketika pemain mendekat, bertahan terbuka selama pemain di dalam/dekat posko, dan baru menutup setelah area aman. Mekanisme tombol F manual **sudah dihapus**.
 
 ### HUD, peta & navigasi
-- **Modern Tactical HUD**: kartu informasi air, suhu, angin, hujan, hotspot, bara, lahan aman, logistik, dan kondisi petak dengan visual bergaya game modern.
+- **HUD bertema hutan**: kartu informasi air, suhu, angin, hujan, hotspot, bara, lahan aman, logistik, dan kondisi petak dengan visual bergaya game modern.
 - **Tactical Radar / minimap** dengan penanda posisi dan arah pemain, api, sumur, pos, serta efek radar dan peringatan.
 - **Peta operasi besar `[M]`** untuk membaca kondisi hutan dan penanda misi.
 - **Panduan navigasi `[H]`**: beralih antara OFF → Hotspot → Sumur Air → Pos Pengamatan → OFF.
@@ -60,13 +68,13 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 ### Audio & pengalaman visual
 - **Dua musik instrumental orisinal** yang dihasilkan secara prosedural: suasana menu lebih tenang dan gameplay lebih bersemangat. Musik diatur relatif pelan agar efek lingkungan tetap terdengar.
 - **Audio lingkungan**: angin, hujan, kebakaran, semprotan air, dan suara guntur; beberapa efek menggunakan penempatan suara 3D.
-- **Efek badai dan petir**: kilatan langit, petir bercabang, guntur tertunda, dan cipratan hujan; `[F9]` untuk pratinjau petir.
+- **Badai dan petir 3D** dengan kilatan, guntur tertunda, dan cipratan hujan. Atap posko melindungi area di bawahnya dari tetesan dan riak. Gunakan **F9** untuk memicu pratinjau petir saat misi aktif.
 - **Cinematic Mode `[F10]`** untuk menjelajah/menangkap gambar tanpa HUD.
 - **Screenshot `[F12]`** tersimpan sebagai PNG di `user://screenshots`.
-- **Fullscreen `[F11]`**, penanganan fokus mouse, jendela yang dapat diubah ukuran, dan preset kualitas grafis Low / Medium / High.
+- **Fullscreen `[F11]`**, penanganan fokus mouse, jendela yang dapat diubah ukuran, dan preset kualitas grafis **Low, Medium, High, dan Ultra**. Pada Forward+, Ultra menambahkan bayangan yang lebih lembut, pencahayaan tidak langsung, dan kabut volumetrik yang mengikuti cuaca. Pilih preset melalui **Pengaturan** di menu utama atau menu jeda.
 
 ### Menu & hasil misi
-- **Cinematic Main Menu** berlatar ilustrasi hutan gambut senja, asap, kebakaran dan petugas penyelamatan; layout layar penuh dengan navigasi operasi di kiri dan kartu skenario di kanan.
+- **Cinematic Main Menu** berlatar foto hutan dan menampilkan pilihan operasi serta kartu informasi skenario.
 - **Logo Satria Gambut asli tetap digunakan**, dengan framing dan tipografi judul yang dibuat lebih menonjol.
 - Semua pilihan tetap tersedia: **Mulai Operasi, Pilih Skenario, Panduan & SOP, Kustomisasi Helm & Seragam, Pengaturan, Credits, Keluar**.
 - **Pause dan akhiri misi sukarela**: pemain dapat memilih **Akhiri Misi & Lihat Evaluasi** tanpa langsung kembali ke menu. Sesi berstatus `ABORTED` dan tidak memperoleh medali/rekor kemenangan.
@@ -90,9 +98,9 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 | **V8.3** | Animasi alat TPP, model petugas lebih detail, kostum helm/seragam, radar, dan posko yang dapat dimasuki. |
 | **V8.4** | Perbaikan pohon/collider pada posko, musik menu/gameplay orisinal, dan arah alat mengikuti petak sasaran. |
 | **V8.5** | Modern Tactical HUD, rute dan panah navigasi H, opsi menyembunyikan panah 3D, serta perbaikan sistem musik. |
-| **V8.6 (terkini)** | Menu sinematik dengan logo asli, peningkatan submenu, panah segitiga, dan pintu posko otomatis beranimasi dengan perlindungan collision. |
+| **V8.6** | Menu sinematik dengan logo asli, peningkatan submenu, panah segitiga, dan pintu posko otomatis beranimasi dengan perlindungan collision. |
 
-> Versi-versi di atas menggambarkan pekerjaan pada rangkaian **branch pengembangan/draft PR**, bukan daftar rilis resmi yang sudah digabungkan ke `main`.
+Pembaruan setelah V8.6 mencakup HUD bertema hutan, regu pemadam, bantuan helikopter, grafis Ultra, dan perlindungan posko saat badai.
 
 ## Kontrol
 
@@ -107,7 +115,7 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 | `Tab` | Mengaktifkan/menonaktifkan Thermal |
 | `E` | Isi ulang air dari sumur ketika dekat |
 | `V` | Ganti kamera FPS / TPP |
-| `M` | Buka/tutup peta taktis besar |
+| `M` | Buka/tutup Peta Operasi, pilih sasaran untuk regu atau helikopter |
 | `H` | Ganti mode panduan navigasi |
 | `Esc` | Pause / menutup peta bila sedang terbuka |
 | `F9` | Pratinjau efek petir |
@@ -115,7 +123,7 @@ Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat F
 | `F11` | Fullscreen |
 | `F12` | Screenshot PNG |
 
-**Pintu posko V8.6:** buka/tutup **otomatis** ketika pemain mendekat atau menjauh dengan aman. **Tidak menggunakan tombol F.**
+Pintu posko terbuka otomatis saat pemain mendekat dan menutup setelah pemain menjauh dari area pintu.
 
 ## Struktur proyek
 
@@ -128,6 +136,7 @@ satria-gambut/
 │   └── audio_manager.gd          # Efek audio dan musik prosedural offline
 ├── simulation/
 │   ├── model/                    # PeatCellData, PFVI, GridSimulator
+│   ├── npc/                      # Regu pemadam, penugasan dan patroli
 │   ├── player/
 │   │   ├── player_controller_3d.gd
 │   │   ├── firefighter_avatar_3d.gd
@@ -140,7 +149,7 @@ satria-gambut/
 ├── environment/
 │   ├── props/                    # Sumur, posko yang dapat dimasuki, properti
 │   ├── audio/                    # Audio lingkungan
-│   └── vfx/                      # Api, cuaca, petir, guntur dan efek lainnya
+│   └── vfx/                      # Api, hujan, petir dan helikopter
 ├── ui/
 │   ├── main_menu/                # Menu sinematik, submenu, skenario & kostum
 │   ├── planning/                 # Peta PFVI dan peletakan sumur
@@ -148,6 +157,7 @@ satria-gambut/
 │   ├── pause/                    # Jeda, kostum, pengaturan, berhenti sukarela
 │   └── evaluation/               # Ringkasan, grafik, ekspor misi
 ├── scenes/                       # Koordinator scene simulasi
+├── tests/                        # Uji gameplay headless
 ├── tools/                        # Enum alat dan ToolManager
 └── assets/
     ├── audio/
@@ -157,53 +167,51 @@ satria-gambut/
 
 ## Instalasi dan menjalankan proyek
 
-### Persyaratan
-- **Godot 4.7.2** (Standard/GDScript; renderer GL Compatibility).
-- Windows desktop; proyek menggunakan Jolt Physics.
-- Git (opsional jika mengunduh ZIP).
+Gunakan **Godot 4.7.2 Standard** di Windows. Proyek memakai GDScript, Jolt Physics, dan renderer **Forward+** pada desktop.
 
-### Jalankan versi pengembangan terbaru (V8.6)
+1. Clone repositori dengan Git atau pilih **Code → Download ZIP** pada halaman repositori dan ekstrak isinya.
 
-**Opsi A — Git:**
+   ```bash
+   git clone https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut.git
+   ```
 
-```bash
-git clone --branch feature/animated-outpost-modern-menu-arrow-v8-6 --single-branch https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut.git
-```
+2. Di Godot Project Manager, pilih **Import** dan buka `project.godot` dari folder proyek.
+3. Tunggu impor aset selesai, lalu tekan **F5**. Pilih skenario dan mulai operasi dari menu utama.
 
-**Opsi B — ZIP:** buka [branch V8.6](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/tree/feature/animated-outpost-modern-menu-arrow-v8-6) → **Code → Download ZIP** → ekstrak ke folder tersendiri.
-
-Setelah itu:
-1. Jalankan Godot → **Import** → pilih file `project.godot` dari folder hasil clone/ekstrak.
-2. Tunggu proses impor aset selesai.
-3. Tekan **F5** untuk membuka menu utama dan menjalankan game.
-4. Coba semua menu, navigasi, FPS/TPP dan tiga skenario. Jika muncul error, periksa tab **Debugger / Output** di Godot.
-
-> `git clone` tanpa `--branch` secara default mengambil `main`, yang belum mencakup seluruh fitur pengembangan di atas. Folder `.godot` adalah cache yang dapat dibuat ulang oleh editor.
+Folder `.godot` berisi cache yang dibuat ulang oleh editor. Setelah proyek dan aset tersedia di komputer, permainan berjalan offline.
 
 ### Ekspor ke aplikasi Windows (.exe)
 
-1. Buka proyek dalam Godot, pilih **Project → Export**.
-2. Tambahkan preset **Windows Desktop**.
-3. Instal export templates yang sesuai dengan versi Godot apabila diminta.
-4. Atur lokasi output dan ekspor proyek; opsi **Embed PCK** dapat dipakai untuk menyatukan data dalam executable.
+1. Di editor, buka **Project → Export** dan tambahkan preset **Windows Desktop**.
+2. Pasang export templates yang sesuai dengan versi Godot.
+3. Pilih lokasi keluaran, lalu ekspor. Aktifkan **Embed PCK** jika data game ingin disatukan ke dalam executable.
 
-**Catatan:** dokumentasi ini **bukan pengumuman rilis Windows final**. File `.exe` belum disediakan sebagai rilis final yang diverifikasi.
+### Uji gameplay
+
+Dari folder yang berisi `project.godot`, jalankan perintah berikut dengan executable Godot yang tersedia sebagai `godot` di terminal.
+
+```powershell
+godot --headless --path . res://tests/gameplay_smoke_test.tscn
+```
+
+Tes memeriksa tutorial, pemadaman permukaan dan bara, respons regu, pembukaan bantuan helikopter, serta kondisi menang dan kalah. Hasil sukses menampilkan `ALL SMOKE TESTS PASSED`.
 
 ## Dokumentasi pengembangan
 
-- [V8 — Mission Analytics](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_ANALYTICS.md)
-- [V8.1 — Stop & Partial Evaluation](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_1_VOLUNTARY_STOP.md)
-- [V8.2 — FPS/TPP & Tactical Map](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_2_CAMERA_MAP.md)
-- [V8.3 — Character & Outpost](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_3_TPP_CUSTOM_OUTPOST.md)
-- [V8.4 — Music & Targeting](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_4_OUTPOST_MUSIC_AIM.md)
-- [V8.5 — HUD & Smart Navigation](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_5_HUD_NAVIGATION.md)
-- [V8.6 — Door, UI & Cinematic Menu](https://github.com/AlGibran18/ProjekAkhir-KomGraf-SatriaGambut/blob/feature/animated-outpost-modern-menu-arrow-v8-6/GAMEPLAY_V8_6_MENU_DOOR_ARROW.md)
+- [Perubahan gameplay](GAMEPLAY_ENHANCEMENT.md)
+- [Badai dan guntur](GAMEPLAY_V6_STORM.md)
+- [Mode sinematik dan tangkapan layar](GAMEPLAY_V7_CINEMATIC.md)
+- [Analitik misi](GAMEPLAY_V8_ANALYTICS.md) dan [evaluasi saat misi diakhiri lebih awal](GAMEPLAY_V8_1_VOLUNTARY_STOP.md)
+- [Kamera FPS/TPP dan peta operasi](GAMEPLAY_V8_2_CAMERA_MAP.md)
+- [Karakter dan posko](GAMEPLAY_V8_3_TPP_CUSTOM_OUTPOST.md), [musik dan bidikan](GAMEPLAY_V8_4_OUTPOST_MUSIC_AIM.md)
+- [Panduan navigasi](GAMEPLAY_V8_5_HUD_NAVIGATION.md) dan [pintu otomatis](GAMEPLAY_V8_6_MENU_DOOR_ARROW.md)
+- [HUD bertema hutan](UI_V9_JUNGLE_HUD.md)
 
 ## Kredit dan referensi
 
 - **Mesin game:** [Godot Engine](https://godotengine.org/) 4.7.2.
 - **Aset alam 3D:** *Stylized Nature MegaKit* oleh Quaternius dan *Nature Kit* oleh Kenney (aset CC0 yang digunakan proyek).
-- **Latar menu sinematik:** ilustrasi SVG orisinal untuk Satria Gambut; tidak menggunakan aset atau logo dari game lain.
+- **Tekstur PBR, panorama HDR, dan foto latar menu:** Poly Haven (CC0 1.0). [Daftar aset dan sumber](assets/textures/field/SOURCES.txt)
 - **Musik menu dan gameplay:** instrumental prosedural orisinal, dibuat untuk proyek.
 - **Landasan edukatif:** pendekatan PFVI dan kajian risiko kebakaran gambut; seluruh angka dalam game adalah **simulasi untuk pembelajaran**, bukan data observasi lapangan.
 

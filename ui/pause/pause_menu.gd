@@ -49,6 +49,7 @@ func _sync_controls() -> void:
 	quality_option.add_item("Rendah (Hemat GPU)")
 	quality_option.add_item("Sedang (Seimbang)")
 	quality_option.add_item("Tinggi (Bayangan Penuh)")
+	quality_option.add_item("Ultra (Pencahayaan Sinematik)")
 	quality_option.select(int(GameState.current_graphics_quality))
 	sens_slider.value = GameState.mouse_sensitivity * 1000.0
 	vol_slider.value = GameState.master_volume * 100.0

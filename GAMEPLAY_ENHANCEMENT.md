@@ -19,7 +19,7 @@ Branch: `feature/gameplay-enhancement-v1`. This is an experimental set of gamepl
 3. Run smoke tests in a terminal with the Godot executable:
 
 ```powershell
-& "C:\path\to\Godot_v4.x-stable_win64_console.exe" --headless --path . --script res://tests/gameplay_smoke_test.gd
+& "C:\path\to\Godot_v4.x-stable_win64_console.exe" --headless --path . res://tests/gameplay_smoke_test.tscn
 ```
 
 4. Record the number of PASS/FAIL messages and benchmark timings for all 3 levels. The script does **not** measure rendered FPS.

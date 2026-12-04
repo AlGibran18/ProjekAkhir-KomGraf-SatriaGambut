@@ -6,7 +6,17 @@ extends Node
 @export var grid_height: int = 16
 @export var tick_interval_sec: float = 1.6
 
+const AIR_DROP_HALF_LENGTH: int = 2
+const AIR_DROP_HALF_WIDTH: int = 1
+
 var cells: Dictionary = {}
+var player_cleared_hotspots: Dictionary = {}
+var observed_hotspots: Dictionary = {}
+var helicopter_required_hotspots: int = 1
+var helicopter_dispatched: bool
+var helicopter_active_area: Rect2i
+var crew_marked_ember: Vector2i = Vector2i(-1, -1)
+var crew_reported_fires: Dictionary = {}
 var tick_timer: float = 0.0
 var outbreak_started: bool = false
 var warned_subsurface_once: bool = false
@@ -31,6 +41,11 @@ func _process(delta: float) -> void:
 
 func initialize_level(level_idx: int) -> void:
 	GameState.load_level_config(level_idx)
+	player_cleared_hotspots.clear()
+	observed_hotspots.clear()
+	helicopter_required_hotspots = GameState.current_level_index + 1
+	helicopter_dispatched = false
+	helicopter_active_area = Rect2i()
 	GameState.total_cells = grid_width * grid_height
 	outbreak_started = false
 	warned_subsurface_once = false
@@ -39,6 +54,8 @@ func initialize_level(level_idx: int) -> void:
 	tick_timer = 0.0
 	tick_count = 0
 	cells.clear()
+	crew_marked_ember = Vector2i(-1, -1)
+	crew_reported_fires.clear()
 
 	var center_hazard: Vector2 = Vector2(float(grid_width) * 0.56, float(grid_height) * 0.62)
 	for y in range(grid_height):
@@ -277,6 +294,8 @@ func _on_cell_clicked(pos: Vector2i) -> void:
 			_update_stats()
 		elif cell.is_burning():
 			EventBus.educational_toast.emit("Tidak bisa menggali parit saat api berkobar! Semprot [2] dahulu.", true)
+		elif cell.has_ember():
+			EventBus.educational_toast.emit("Tidak bisa membuat sekat di petak ini. Periksa kondisi gambut dengan Thermal [Tab].", true)
 
 func apply_continuous_tool(pos: Vector2i, tool: ToolEnums.ToolType, delta: float) -> void:
 	if GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS:
@@ -297,7 +316,9 @@ func apply_continuous_tool(pos: Vector2i, tool: ToolEnums.ToolType, delta: float
 			return
 		warned_empty_water_once = false
 		EventBus.tool_action_performed.emit(ToolEnums.ToolType.SEMPROT_PERMUKAAN, pos)
+		var was_active: bool = cell.is_active_hazard()
 		var surface_out_ember_remains: bool = cell.apply_surface_spray(85.0 * delta)
+		_record_player_hotspot(pos, cell, was_active)
 		EventBus.cell_state_updated.emit(pos, cell)
 		if surface_out_ember_remains and not warned_subsurface_once:
 			warned_subsurface_once = true
@@ -317,17 +338,70 @@ func apply_continuous_tool(pos: Vector2i, tool: ToolEnums.ToolType, delta: float
 			return
 		warned_empty_water_once = false
 		active_injection_pos = pos
+		var had_ember: bool = cell.has_ember()
 		var finished: bool = cell.apply_peat_spear(0.65 * delta)
+		_record_player_hotspot(pos, cell, true)
 		EventBus.injection_progress_changed.emit(cell.injection_progress, not finished)
 		EventBus.cell_state_updated.emit(pos, cell)
 		if finished:
 			active_injection_pos = Vector2i(-1, -1)
 			EventBus.steam_burst_requested.emit(pos)
-			EventBus.educational_toast.emit("Injeksi air sukses! Bara di bawah tanah petak (%d, %d) padam tuntas." % [pos.x, pos.y], false)
+			if had_ember:
+				EventBus.tool_action_performed.emit(ToolEnums.ToolType.TOMBAK_GAMBUT, pos)
+				EventBus.educational_toast.emit("Injeksi air sukses! Bara di bawah tanah petak (%d, %d) padam tuntas." % [pos.x, pos.y], false)
 		_update_stats()
 		_check_mission_outcome()
 	else:
 		cancel_injection()
+
+func _record_player_hotspot(pos: Vector2i, cell: PeatCellData, was_active: bool) -> void:
+	if not was_active or cell.is_active_hazard() or player_cleared_hotspots.has(pos):
+		return
+	player_cleared_hotspots[pos] = true
+	if player_cleared_hotspots.size() == helicopter_required_hotspots:
+		EventBus.educational_toast.emit("Helikopter pemadam siap. Pilih sasaran di Peta Operasi [M].", false)
+
+func can_request_helicopter(pos: Vector2i) -> bool:
+	var cell: PeatCellData = get_cell_data(pos)
+	return (GameState.current_phase == ToolEnums.GamePhase.ACTIVE_FPS
+		and not helicopter_dispatched
+		and player_cleared_hotspots.size() >= helicopter_required_hotspots
+		and cell != null and cell.is_burning())
+
+func helicopter_drop_area(target: Vector2i) -> Rect2i:
+	var lower: Vector2i = target - Vector2i(AIR_DROP_HALF_LENGTH, AIR_DROP_HALF_WIDTH)
+	var upper: Vector2i = target + Vector2i(AIR_DROP_HALF_LENGTH + 1, AIR_DROP_HALF_WIDTH + 1)
+	return Rect2i(lower, upper - lower).intersection(Rect2i(0, 0, grid_width, grid_height))
+
+func apply_helicopter_column(area: Rect2i, column: int) -> void:
+	if GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS or column < area.position.x or column >= area.end.x:
+		return
+	var affected: bool = false
+	for row: int in range(area.position.y, area.end.y):
+		var pos: Vector2i = Vector2i(column, row)
+		var cell: PeatCellData = get_cell_data(pos)
+		if cell == null or not cell.is_burning():
+			continue
+		cell.apply_surface_spray(100.0)
+		cell.recalculate_pfvi()
+		EventBus.cell_state_updated.emit(pos, cell)
+		affected = true
+	if affected:
+		_update_stats()
+		_check_mission_outcome()
+
+func apply_support_spray(pos: Vector2i, power: float) -> bool:
+	if GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS or power <= 0.0:
+		return false
+	var cell: PeatCellData = get_cell_data(pos)
+	if cell == null or not cell.is_burning():
+		return false
+	cell.apply_surface_spray(power)
+	EventBus.cell_state_updated.emit(pos, cell)
+	if not cell.is_burning():
+		_update_stats()
+		_check_mission_outcome()
+	return true
 
 func cancel_injection() -> void:
 	if active_injection_pos != Vector2i(-1, -1):
@@ -348,6 +422,7 @@ func _update_stats() -> void:
 	for pos in cells.keys():
 		var cell: PeatCellData = cells[pos]
 		if cell.is_active_hazard():
+			observed_hotspots[pos] = true
 			active_fires += 1
 			carbon_released += cell.carbon_tons * 0.6
 			if not cell.is_burning() and cell.has_ember():
@@ -368,7 +443,7 @@ func _update_stats() -> void:
 	GameState.carbon_released_tons = carbon_released
 	EventBus.mission_stats_updated.emit(burned_count, safe_count, active_fires)
 
-func _check_mission_outcome() -> void:
+func _check_mission_outcome(persist_record: bool = true) -> void:
 	if not outbreak_started or GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS:
 		return
 	if not GameState.station_safe:
@@ -378,6 +453,8 @@ func _check_mission_outcome() -> void:
 	elif GameState.active_fire_cells == 0:
 		cancel_injection()
 		_calculate_score()
+		if persist_record:
+			GameState.save_best_record()
 		GameState.set_game_phase(ToolEnums.GamePhase.VICTORY)
 	elif (GameState.burned_cells + GameState.active_fire_cells) > int(float(GameState.total_cells) * 0.50):
 		cancel_injection()
@@ -393,7 +470,6 @@ func _calculate_score() -> void:
 	GameState.mission_score = clampi(roundi(points), 0, 100)
 	GameState.mission_medal = "EMAS" if GameState.mission_score >= 85 else ("PERAK" if GameState.mission_score >= 70 else "PERUNGGU")
 	GameState.mission_notes = "Pos pengamatan aman; seluruh hotspot padam."
-	GameState.save_best_record()
 
 func get_cell_data(pos: Vector2i) -> PeatCellData:
 	return cells.get(pos, null)

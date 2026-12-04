@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 #include "particle_card.gdshaderinc"
+#include "rain_shelter.gdshaderinc"
 
 void vertex() {
 	age = clamp(INSTANCE_CUSTOM.y, 0.0, 1.0);
@@ -13,6 +14,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (rain_is_sheltered((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) {
+		discard;
+	}
 	vec2 p = UV * 2.0 - 1.0;
 	p.x *= 1.0 + p.y * 0.27;
 	float r2 = dot(p,p);

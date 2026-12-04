@@ -2,6 +2,11 @@
 class_name FirefighterAvatar3D
 extends Node3D
 
+const TOOL_GRIP: Vector3 = Vector3(-0.01, -0.54, -0.045)
+const NOZZLE_BARREL_LENGTH: float = 0.44
+const NOZZLE_TIP_LENGTH: float = 0.15
+
+var follows_player: bool = true
 var stride: float = 0.0
 var left_leg: Node3D
 var right_leg: Node3D
@@ -51,10 +56,15 @@ func _ready() -> void:
 					model.set_surface_override_material(surface, helmet_material)
 	_build_equipped_tools()
 	apply_outfit()
-	GameState.outfit_changed.connect(apply_outfit)
-	EventBus.tool_action_performed.connect(_on_tool_action)
-	EventBus.tool_selected.connect(_on_tool_changed)
-	_on_tool_changed(GameState.current_tool)
+	if follows_player:
+		GameState.outfit_changed.connect(apply_outfit)
+		EventBus.tool_action_performed.connect(_on_tool_action)
+		EventBus.tool_selected.connect(_on_tool_changed)
+		_on_tool_changed(GameState.current_tool)
+	else:
+		uniform_material.albedo_color = GameState.UNIFORM_COLORS[1]
+		helmet_material.albedo_color = GameState.HELMET_COLORS[1]
+		_update_equipped_tool()
 
 func set_aim_target(world_target: Vector3, valid: bool) -> void:
 	aim_target_world = world_target
@@ -102,11 +112,14 @@ func animate_movement(delta: float, is_moving: bool, sprinting: bool) -> void:
 		spray_particles.emitting = visible and is_using_tool and active_tool == ToolEnums.ToolType.SEMPROT_PERMUKAAN
 	if tool_mount != null:
 		if has_aim_target and (is_using_tool or dig_timer > 0.0):
-			var muzzle: Vector3 = tool_mount.global_position
-			if muzzle.distance_to(aim_target_world) > 0.15:
-				tool_mount.look_at(aim_target_world, Vector3.UP)
+			var aim_offset: Vector3 = aim_target_world - tool_mount.global_position
+			if aim_offset.length_squared() > 0.15 * 0.15:
+				var up: Vector3 = Vector3.FORWARD if absf(aim_offset.normalized().dot(Vector3.UP)) > 0.98 else Vector3.UP
+				var local_offset: Vector3 = right_arm.to_local(aim_target_world) - TOOL_GRIP
+				var local_up: Vector3 = right_arm.global_basis.orthonormalized().inverse() * up
+				tool_mount.basis = Basis.looking_at(local_offset, local_up)
 		else:
-			tool_mount.rotation = tool_mount.rotation.lerp(Vector3.ZERO, minf(1.0, delta * 9.0))
+			tool_mount.quaternion = tool_mount.quaternion.slerp(Quaternion.IDENTITY, minf(1.0, delta * 9.0))
 
 func _tool_metal(tint: Color) -> Material:
 	var m: StandardMaterial3D = preload("res://assets/textures/field/alloy.tres").duplicate()
@@ -121,7 +134,7 @@ func _build_equipped_tools() -> void:
 	tool_mount = Node3D.new()
 	tool_mount.name = "ToolMount"
 	right_arm.add_child(tool_mount)
-	tool_mount.position = Vector3(0, -0.55, -0.16)
+	tool_mount.position = TOOL_GRIP
 	tool_meshes.clear()
 	for tool_id in range(3):
 		var tool: MeshInstance3D = MeshInstance3D.new()
@@ -129,29 +142,30 @@ func _build_equipped_tools() -> void:
 		var mesh: CylinderMesh = CylinderMesh.new()
 		mesh.top_radius = 0.026 if tool_id != 1 else 0.065
 		mesh.bottom_radius = 0.032 if tool_id != 1 else 0.05
-		mesh.height = [1.02, 0.44, 1.10][tool_id]
+		mesh.height = [1.02, NOZZLE_BARREL_LENGTH, 1.10][tool_id]
 		tool.mesh = mesh
 		tool.material_override = metal
 		tool.rotation.x = PI * 0.5
-		tool.position = Vector3(0, 0, -0.28)
+		tool.position.z = -(NOZZLE_BARREL_LENGTH * 0.5) if tool_id == 1 else -0.28
 		tool_mount.add_child(tool)
 		tool_meshes.append(tool)
+	var nozzle: MeshInstance3D = tool_meshes[1]
 	var nozzle_head: MeshInstance3D = MeshInstance3D.new()
+	nozzle_head.name = "NozzleTip"
 	var nozzle_mesh: CylinderMesh = CylinderMesh.new()
-	nozzle_mesh.top_radius = 0.045
-	nozzle_mesh.bottom_radius = 0.080
-	nozzle_mesh.height = 0.15
+	nozzle_mesh.top_radius = 0.080
+	nozzle_mesh.bottom_radius = 0.045
+	nozzle_mesh.height = NOZZLE_TIP_LENGTH
 	nozzle_head.mesh = nozzle_mesh
-	nozzle_head.rotation.x = PI * 0.5
-	nozzle_head.position = Vector3(0, 0, -0.53)
+	nozzle_head.position.y = -(NOZZLE_BARREL_LENGTH + NOZZLE_TIP_LENGTH) * 0.5
 	nozzle_head.material_override = gold
-	tool_meshes[1].add_child(nozzle_head)
+	nozzle.add_child(nozzle_head)
 	spray_particles = GPUParticles3D.new()
 	spray_particles.name = "TPPWaterJet"
 	spray_particles.amount = 95
 	spray_particles.lifetime = 0.32
 	spray_particles.emitting = false
-	spray_particles.position = Vector3(0, 0, -0.58)
+	spray_particles.position.z = -(NOZZLE_BARREL_LENGTH + NOZZLE_TIP_LENGTH)
 	spray_particles.visibility_aabb = AABB(Vector3(-4, -4, -10), Vector3(8, 8, 12))
 	var process_mat: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	process_mat.direction = Vector3(0, 0, -1)

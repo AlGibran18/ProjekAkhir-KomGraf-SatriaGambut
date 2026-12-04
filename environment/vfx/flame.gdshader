@@ -19,8 +19,11 @@ void fragment() {
 	float fold = turbulence(p * vec2(2.7, 1.1) + vec2(eddy * 2.4, 0.0));
 	float flame_sheet = smoothstep(0.16, 0.65, fold + (1.0 - h) * 0.30);
 	float heat = clamp(body * 1.15 + fold * 0.45 - age * 0.22, 0.0, 1.0);
-	ALBEDO = mix(mix(vec3(0.77,0.076,0.012), vec3(1.0,0.47,0.036), heat),
-		vec3(1.0,0.90,0.49), smoothstep(0.60,1.0,heat));
-	ALPHA = flame_sheet * smoothstep(0.0,0.32,body) * smoothstep(0.0,0.14,h)
+	ALBEDO = mix(mix(vec3(0.66,0.028,0.002), vec3(1.0,0.23,0.012), heat),
+		vec3(1.0,0.64,0.11), smoothstep(0.68,1.0,heat));
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO *= mix(1.05, 2.28, heat * heat);
+	}
+	ALPHA = flame_sheet * smoothstep(0.0,0.32,body) * smoothstep(0.01,0.25,h + 0.16 * (fold - 0.5)) * smoothstep(0.0,0.05,h)
 		* smoothstep(0.0,0.09,age) * (1.0 - smoothstep(0.62,1.0,age));
 }

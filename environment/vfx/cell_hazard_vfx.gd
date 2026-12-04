@@ -147,7 +147,7 @@ func _apply_quality_ratio() -> void:
 			ratio = 0.40
 		GameState.GraphicsQuality.MEDIUM:
 			ratio = 0.75
-		GameState.GraphicsQuality.HIGH:
+		GameState.GraphicsQuality.HIGH, GameState.GraphicsQuality.ULTRA:
 			ratio = 1.0
 	tree_flames.amount_ratio = ratio * last_intensity
 	flame_particles.amount_ratio = ratio * last_intensity

@@ -4,7 +4,8 @@ extends Node
 enum GraphicsQuality {
 	LOW,
 	MEDIUM,
-	HIGH
+	HIGH,
+	ULTRA
 }
 
 const CELL_SIZE: float = 3.0
@@ -48,7 +49,7 @@ const LEVEL_CONFIGS: Array[Dictionary] = [
 	}
 ]
 
-var current_graphics_quality: GraphicsQuality = GraphicsQuality.MEDIUM
+var current_graphics_quality: GraphicsQuality = GraphicsQuality.ULTRA
 var current_level_index: int = 0
 var current_phase: ToolEnums.GamePhase = ToolEnums.GamePhase.PLANNING
 
@@ -246,8 +247,12 @@ func set_fullscreen(enabled: bool) -> void:
 	_display_initialized = false
 	# Switch only after the triggering UI event completes.
 	call_deferred("_apply_saved_display")
+	_save_display_settings()
+
+func _save_display_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
-	config.set_value("display", "fullscreen", enabled)
+	config.set_value("display", "fullscreen", fullscreen_enabled)
+	config.set_value("display", "quality", int(current_graphics_quality))
 	var save_result: Error = config.save(DISPLAY_SETTINGS_PATH)
 	if save_result != OK:
 		push_warning("Pengaturan layar gagal disimpan: %d" % save_result)
@@ -256,6 +261,8 @@ func _load_display_settings() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	if config.load(DISPLAY_SETTINGS_PATH) == OK:
 		fullscreen_enabled = bool(config.get_value("display", "fullscreen", false))
+		var saved: int = int(config.get_value("display", "quality", GraphicsQuality.ULTRA))
+		current_graphics_quality = clampi(saved, GraphicsQuality.LOW, GraphicsQuality.ULTRA) as GraphicsQuality
 	else:
 		fullscreen_enabled = false
 	# The main menu applies this after its controls have entered the scene tree.
@@ -288,14 +295,7 @@ func _apply_saved_display() -> void:
 
 func set_graphics_quality(quality: GraphicsQuality) -> void:
 	current_graphics_quality = quality
-	var vp_rid: RID = get_viewport().get_viewport_rid()
-	match quality:
-		GraphicsQuality.LOW:
-			RenderingServer.viewport_set_msaa_3d(vp_rid, RenderingServer.VIEWPORT_MSAA_DISABLED)
-		GraphicsQuality.MEDIUM:
-			RenderingServer.viewport_set_msaa_3d(vp_rid, RenderingServer.VIEWPORT_MSAA_2X)
-		GraphicsQuality.HIGH:
-			RenderingServer.viewport_set_msaa_3d(vp_rid, RenderingServer.VIEWPORT_MSAA_4X)
+	_save_display_settings()
 	EventBus.graphics_quality_changed.emit(int(quality))
 
 func set_master_volume(vol: float) -> void:

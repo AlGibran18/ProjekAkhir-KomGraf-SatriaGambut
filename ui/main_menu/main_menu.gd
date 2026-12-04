@@ -97,6 +97,7 @@ func _populate_settings() -> void:
 	quality_option.add_item("Rendah (Laptop Standar / Hemat GPU)")
 	quality_option.add_item("Sedang (Seimbang)")
 	quality_option.add_item("Tinggi (Laptop Gaming / Bayangan Penuh)")
+	quality_option.add_item("Ultra (Pencahayaan Sinematik)")
 	quality_option.select(int(GameState.current_graphics_quality))
 	if display_option != null:
 		display_option.select(1 if GameState.fullscreen_enabled else 0)

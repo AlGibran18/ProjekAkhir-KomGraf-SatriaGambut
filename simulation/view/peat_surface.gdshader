@@ -31,12 +31,16 @@ void fragment() {
 	float fibers = noise2(ground * vec2(19.0, 7.0));
 	float pools = smoothstep(0.27, 0.64, moisture - hummocks * 0.32) * field_view;
 	vec2 uv = ground * 0.45;
-	vec3 forest = texture(litter, uv).rgb;
+	float patch = smoothstep(0.25, 0.78, noise2(ground * 0.17));
+	vec2 alternate_uv = uv * 0.67 + vec2(0.37, 0.61);
+	vec3 forest = mix(texture(litter, uv).rgb, texture(litter, alternate_uv).rgb, patch);
+	vec3 relief_sample = mix(texture(relief, uv).rgb, texture(relief, alternate_uv).rgb, patch);
+	float grain_sample = mix(texture(grain, uv).r, texture(grain, alternate_uv).r, patch);
 	vec3 moisture_tint = mix(vec3(1.14,1.06,0.93), vec3(0.57,0.67,0.64), moisture);
 	float shade = 0.85 + hummocks * 0.25 + fibers * 0.08;
 	ALBEDO = mix(COLOR.rgb, forest * moisture_tint * shade * (0.77 + COLOR.rgb), field_view);
-	NORMAL_MAP = mix(vec3(0.5,0.5,1.0), texture(relief, uv).rgb, field_view);
+	NORMAL_MAP = mix(vec3(0.5,0.5,1.0), relief_sample, field_view);
 	NORMAL_MAP_DEPTH = mix(0.82, 0.22, pools);
-	ROUGHNESS = mix(0.96, mix(texture(grain, uv).r, 0.13, pools), field_view);
+	ROUGHNESS = mix(0.96, mix(grain_sample, 0.09, pools), field_view);
 	SPECULAR = mix(0.18, 0.84, pools);
 }

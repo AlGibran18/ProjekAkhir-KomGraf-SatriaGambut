@@ -502,6 +502,12 @@ func _create_enterable_outpost() -> void:
 	outpost.position = Vector3(8.0 * GameState.CELL_SIZE, 0.0, 8.2)
 	props_container.add_child(outpost)
 
+func get_outpost_patrol_loop() -> PackedVector3Array:
+	return get_outpost().get_patrol_loop()
+
+func get_outpost() -> EnterableOutpost3D:
+	return props_container.get_node_or_null("PoskoOperasiMasuk") as EnterableOutpost3D
+
 func _refresh_all_visuals() -> void:
 	if grid_simulator == null or multi_mesh_instance.multimesh == null:
 		return
@@ -724,6 +730,9 @@ func _update_dynamic_fog(delta: float) -> void:
 	var smoky_sky: Color = Color(0.66, 0.54, 0.42)
 	var target_color: Color = clear_sky.lerp(smoky_sky, hazard_ratio)
 	target_color = target_color.lerp(Color(0.36, 0.43, 0.51), rain_ratio * 0.45)
+	if world_env.environment.volumetric_fog_enabled:
+		world_env.environment.volumetric_fog_density = 0.006 + hazard_ratio * 0.012 + rain_ratio * 0.006
+		target_density *= 0.55
 	world_env.environment.fog_density = lerpf(world_env.environment.fog_density, target_density, delta * 1.5)
 	world_env.environment.fog_light_color = world_env.environment.fog_light_color.lerp(target_color, delta * 1.5)
 	world_env.environment.fog_sky_affect = lerpf(0.23, 0.76, maxf(hazard_ratio, rain_ratio))
@@ -732,6 +741,32 @@ func _on_graphics_quality_changed(_quality: int) -> void:
 	_apply_sun_quality()
 
 func _apply_sun_quality() -> void:
-	if sun_light != null:
-		sun_light.shadow_enabled = (GameState.current_graphics_quality != GameState.GraphicsQuality.LOW)
-		get_viewport().msaa_3d = Viewport.MSAA_2X if GameState.current_graphics_quality == GameState.GraphicsQuality.HIGH else Viewport.MSAA_DISABLED
+	var quality: GameState.GraphicsQuality = GameState.current_graphics_quality
+	var ultra: bool = quality == GameState.GraphicsQuality.ULTRA
+	var forward_plus: bool = RenderingServer.get_current_rendering_method() == "forward_plus" and DisplayServer.get_name() != "headless"
+	var cinematic: bool = ultra and forward_plus
+	var viewport: Viewport = get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_4X if ultra else (Viewport.MSAA_2X if quality == GameState.GraphicsQuality.HIGH else Viewport.MSAA_DISABLED)
+	sun_light.shadow_enabled = quality != GameState.GraphicsQuality.LOW
+	sun_light.directional_shadow_blend_splits = ultra
+	sun_light.directional_shadow_max_distance = 80.0 if ultra else 65.0
+	sun_light.light_angular_distance = 0.52 if cinematic else 0.0
+	var env: Environment = world_env.environment
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES if ultra else Environment.TONE_MAPPER_LINEAR
+	env.tonemap_white = 5.0
+	env.ambient_light_sky_contribution = 0.72 if ultra else 0.32
+	env.glow_enabled = cinematic
+	env.glow_intensity = 0.42
+	env.glow_hdr_threshold = 1.45
+	if forward_plus:
+		env.ssao_enabled = ultra
+		env.ssao_radius = 1.15
+		env.ssao_intensity = 1.45
+		env.ssil_enabled = ultra
+		env.ssil_radius = 3.2
+		env.ssil_intensity = 0.85
+		env.ssr_enabled = ultra
+		env.volumetric_fog_enabled = ultra
+		env.volumetric_fog_length = 64.0
+		env.volumetric_fog_anisotropy = 0.52
+		env.volumetric_fog_density = 0.008

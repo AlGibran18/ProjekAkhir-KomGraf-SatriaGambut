@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 
+#include "rain_shelter.gdshaderinc"
+
 varying float age;
 
 void vertex() {
@@ -9,6 +11,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (rain_is_sheltered((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) {
+		discard;
+	}
 	vec2 xy = UV * 2.0 - 1.0;
 	float r = length(xy);
 	float ring = 1.0 - smoothstep(0.02,0.13,abs(r - 0.84));

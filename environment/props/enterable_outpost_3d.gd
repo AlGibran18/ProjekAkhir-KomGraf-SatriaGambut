@@ -1,5 +1,4 @@
-# V8.3 — Enterable wildfire observation post with open doorway and furnished interior.
-# Built using low-poly box geometry to avoid extra asset downloads.
+# environment/props/enterable_outpost_3d.gd - Posko pengamatan dengan interior, pintu otomatis, dan rute patroli luar.
 class_name EnterableOutpost3D
 extends Node3D
 
@@ -9,6 +8,7 @@ var roof_mat: Material
 var glass_mat: Material
 var accent: Material
 var floor_mat: Material
+var roof_collider: CollisionShape3D
 var status_light: OmniLight3D
 var door_hinge: Node3D
 var door_tween: Tween
@@ -38,6 +38,21 @@ func _ready() -> void:
 	_create_door_prompt()
 	set_physics_process(true)
 
+func get_roof_bounds() -> AABB:
+	var roof: BoxShape3D = roof_collider.shape as BoxShape3D
+	return roof_collider.global_transform * AABB(-roof.size * 0.5, roof.size)
+
+func get_patrol_loop() -> PackedVector3Array:
+	var points: PackedVector3Array = PackedVector3Array([
+		Vector3(-5.2, 0.0, -5.4),
+		Vector3(5.2, 0.0, -5.4),
+		Vector3(5.2, 0.0, 5.4),
+		Vector3(-5.2, 0.0, 5.4)
+	])
+	for index: int in range(points.size()):
+		points[index] = to_global(points[index])
+	return points
+
 func _build_outpost() -> void:
 	# Open entrance points toward the player's north-side starting area (-Z).
 	# Coordinates are relative to scene placement at Vector3(24, 0, 8.2).
@@ -52,7 +67,7 @@ func _build_outpost() -> void:
 	# Hinged 2.1 m door with a real collision box. Opens toward the west wall
 	# before the player reaches it, keeping the center of the entrance clear.
 	_create_animated_door()
-	_solid("Roof", Vector3(0, 3.27, 0), Vector3(7.80, 0.26, 7.90), roof_mat)
+	roof_collider = _solid("Roof", Vector3(0, 3.27, 0), Vector3(7.80, 0.26, 7.90), roof_mat)
 	_visual("RoofRidge", Vector3(0, 3.45, 0), Vector3(0.32, 0.20, 8.0), accent)
 	for side_x in [-3.53, 3.53]:
 		_visual("WallFooting", Vector3(side_x, 0.16, 0), Vector3(0.19, 0.29, 7.26), floor_mat)
@@ -262,7 +277,7 @@ func _visual(part_name: String, pos: Vector3, dimensions: Vector3, mat: Material
 	mesh_instance.material_override = mat
 	add_child(mesh_instance)
 
-func _solid(part_name: String, pos: Vector3, dimensions: Vector3, mat: Material) -> void:
+func _solid(part_name: String, pos: Vector3, dimensions: Vector3, mat: Material) -> CollisionShape3D:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = part_name
 	body.collision_layer = 1
@@ -279,6 +294,7 @@ func _solid(part_name: String, pos: Vector3, dimensions: Vector3, mat: Material)
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
+	return collision
 
 func _process(_delta: float) -> void:
 	if status_light == null:

@@ -1,129 +1,126 @@
-# V6 storm system: short lightning strokes, soft sky illumination and delayed thunder.
-# All effects are cosmetic; lightning never starts a new fire.
+# environment/vfx/storm_lightning_3d.gd - Petir 3D, kilatan bercahaya dan guntur tertunda.
 class_name StormLightning3D
-extends Node
+extends Node3D
 
-var ambience: WeatherAmbience3D
 var audio: ForestAudioAmbience
-var world_view: SimulationView3D
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var next_strike_sec: float = 26.0
 var clock: float = 0.0
 var thunder_delay: float = -1.0
-var flash_remaining: float = 0.0
-var flash_age: float = 0.0
-var lightning_layer: CanvasLayer
-var flash_rect: ColorRect
-var bolt: Control
-var bolt_points: PackedVector2Array = PackedVector2Array()
-var branch_segments: Array[PackedVector2Array] = []
-var normal_sun_energy: float = 1.0
+var flash_age: float = 1.0
 var strike_strength: float = 0.0
+var bolt: MeshInstance3D
+var bolt_mesh: ImmediateMesh
+var bolt_material: StandardMaterial3D
+var flash_light: DirectionalLight3D
 
-func initialize(weather: WeatherAmbience3D, sound: ForestAudioAmbience, view: SimulationView3D) -> void:
-	ambience = weather
+func initialize(sound: ForestAudioAmbience) -> void:
 	audio = sound
-	world_view = view
 
 func _ready() -> void:
 	rng.randomize()
 	next_strike_sec = rng.randf_range(18.0, 33.0)
-	normal_sun_energy = world_view.sun_light.light_energy if world_view != null and world_view.sun_light != null else 1.0
-	lightning_layer = CanvasLayer.new()
-	lightning_layer.layer = 8
-	add_child(lightning_layer)
-	flash_rect = ColorRect.new()
-	flash_rect.name = "LightningSkyFlash"
-	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	flash_rect.color = Color(0.78, 0.87, 1.0, 0.0)
-	lightning_layer.add_child(flash_rect)
-	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bolt = Control.new()
-	bolt.name = "LightningBoltOverlay"
-	bolt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bolt.draw.connect(_draw_bolt)
-	lightning_layer.add_child(bolt)
-	bolt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lightning_layer.visible = false
+	bolt = MeshInstance3D.new()
+	bolt_mesh = ImmediateMesh.new()
+	bolt.mesh = bolt_mesh
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.visible = false
+	add_child(bolt)
+	bolt_material = StandardMaterial3D.new()
+	bolt_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bolt_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bolt_material.disable_fog = true
+	bolt_material.albedo_color = Color(0.34, 0.60, 1.0)
+	bolt_material.emission_enabled = true
+	bolt_material.emission = Color(0.28, 0.58, 1.0)
+	flash_light = DirectionalLight3D.new()
+	flash_light.light_color = Color(0.72, 0.82, 1.0)
+	flash_light.shadow_enabled = true
+	flash_light.directional_shadow_max_distance = 90.0
+	flash_light.visible = false
+	add_child(flash_light)
+	EventBus.game_phase_changed.connect(_on_game_phase_changed)
 
 func _unhandled_input(event: InputEvent) -> void:
-	# F9 is a safe optional preview of V6 lighting and thunder.
 	if GameState.current_phase == ToolEnums.GamePhase.ACTIVE_FPS and event is InputEventKey:
 		if event.pressed and not event.echo and event.keycode == KEY_F9:
 			_trigger_strike()
 			get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
-	var active: bool = GameState.current_phase == ToolEnums.GamePhase.ACTIVE_FPS
-	if not active:
-		lightning_layer.visible = false
-		flash_remaining = 0.0
-		thunder_delay = -1.0
+	if GameState.current_phase != ToolEnums.GamePhase.ACTIVE_FPS:
 		return
 	var rain: float = GameState.global_rainfall_rate
 	clock += delta
 	if clock >= next_strike_sec:
 		clock = 0.0
 		next_strike_sec = rng.randf_range(22.0, 45.0)
-		# Lightning is much more likely during heavy rain, rare during a drizzle.
 		if rain >= 4.0 and rng.randf() < clampf(rain / 11.0, 0.25, 0.93):
 			_trigger_strike()
 	if thunder_delay >= 0.0:
 		thunder_delay -= delta
 		if thunder_delay < 0.0 and audio != null:
 			audio.play_thunder(strike_strength)
-	if flash_remaining > 0.0:
-		flash_remaining -= delta
+	var brightness: float = 0.0
+	if flash_age < 0.30:
 		flash_age += delta
-		var first: float = 1.0 if flash_age < 0.085 else 0.0
-		var second: float = 0.72 if flash_age > 0.14 and flash_age < 0.24 else 0.0
-		var tail: float = maxf(0.0, 0.19 - flash_age) * 0.7
-		var brightness: float = maxf(maxf(first, second), tail)
-		# Limit brightness to avoid harsh flashing; no blank-white screen.
-		flash_rect.color = Color(0.78, 0.87, 1.0, brightness * 0.13 * strike_strength)
-		bolt.modulate = Color(1.0, 1.0, 1.0, brightness * 0.85)
-		bolt.queue_redraw()
-		if world_view != null and world_view.sun_light != null:
-			var lamp: DirectionalLight3D = world_view.sun_light
-			lamp.light_energy = maxf(lamp.light_energy, normal_sun_energy * (1.0 + brightness * 0.50 * strike_strength))
-	else:
-		lightning_layer.visible = false
+		if flash_age < 0.085:
+			brightness = 1.0
+		elif flash_age >= 0.14 and flash_age < 0.24:
+			brightness = 0.72
+	_apply_flash(brightness)
+
+func _on_game_phase_changed(phase: ToolEnums.GamePhase) -> void:
+	if phase != ToolEnums.GamePhase.ACTIVE_FPS:
+		flash_age = 1.0
+		thunder_delay = -1.0
+		_apply_flash(0.0)
+
+func _apply_flash(brightness: float) -> void:
+	bolt.visible = brightness > 0.0
+	flash_light.visible = bolt.visible
+	if bolt.visible:
+		bolt_material.emission_energy_multiplier = 1.0 + 2.0 * brightness
+		flash_light.light_energy = brightness * strike_strength * 0.52
 
 func _trigger_strike() -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return
 	strike_strength = rng.randf_range(0.65, 1.0)
 	thunder_delay = rng.randf_range(0.6, 2.5)
 	flash_age = 0.0
-	flash_remaining = 0.30
-	lightning_layer.visible = true
-	_generate_bolt()
+	_generate_bolt(camera)
+	_apply_flash(1.0)
 
-func _generate_bolt() -> void:
-	var size_now: Vector2 = get_viewport().get_visible_rect().size
-	bolt_points.clear()
-	branch_segments.clear()
-	var origin: Vector2 = Vector2(size_now.x * rng.randf_range(0.22, 0.78), 0.0)
-	var target: Vector2 = origin + Vector2(rng.randf_range(-100.0, 100.0), size_now.y * rng.randf_range(0.35, 0.65))
-	var segments: int = 11
-	for i in range(segments + 1):
-		var ratio: float = float(i) / float(segments)
-		var position: Vector2 = origin.lerp(target, ratio)
-		if i > 0 and i < segments:
-			position.x += rng.randf_range(-19.0, 19.0)
-		bolt_points.append(position)
-		if i > 2 and i < segments - 2 and i % 3 == 0:
-			var branch: PackedVector2Array = PackedVector2Array()
-			branch.append(position)
-			branch.append(position + Vector2(rng.randf_range(-48.0, 48.0), size_now.y * 0.08))
-			branch.append(branch[1] + Vector2(rng.randf_range(-26.0, 26.0), size_now.y * 0.07))
-			branch_segments.append(branch)
-	bolt.queue_redraw()
+func _generate_bolt(camera: Camera3D) -> void:
+	var forward: Vector3 = -camera.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length_squared() > 0.001 else Vector3.FORWARD
+	var right: Vector3 = forward.cross(Vector3.UP)
+	var bottom: Vector3 = camera.global_position + forward * 78.0 + right * rng.randf_range(-19.0, 19.0)
+	bottom.y = 18.0
+	var top: Vector3 = bottom + Vector3.UP * 41.0 + right * rng.randf_range(-12.0, 12.0)
+	flash_light.look_at(flash_light.global_position + (camera.global_position - top).normalized())
+	bolt_mesh.clear_surfaces()
+	bolt_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, bolt_material)
+	var previous: Vector3 = top
+	for index: int in range(1, 13):
+		var point: Vector3 = top.lerp(bottom, float(index) / 12.0)
+		point += right * rng.randf_range(-2.1, 2.1)
+		_append_segment(previous, point, forward, 0.12)
+		if index in [4, 7, 9]:
+			var fork: Vector3 = point - Vector3.UP * 4.0 + right * rng.randf_range(-5.0, 5.0)
+			_append_segment(point, fork, forward, 0.065)
+			_append_segment(fork, fork - Vector3.UP * 3.0 + right * rng.randf_range(-3.0, 3.0), forward, 0.045)
+		previous = point
+	bolt_mesh.surface_end()
 
-func _draw_bolt() -> void:
-	if bolt_points.size() < 2:
-		return
-	# Underlay and thin white core give a small blue-violet glow in GL Compatibility.
-	for width in [8.0, 3.0, 1.4]:
-		var tone: Color = Color(0.38, 0.55, 1.0, 0.16) if width > 4.0 else (Color(0.72, 0.83, 1.0, 0.50) if width > 2.0 else Color(0.96, 0.98, 1.0, 0.94))
-		bolt.draw_polyline(bolt_points, tone, width, true)
-	for branch in branch_segments:
-		bolt.draw_polyline(branch, Color(0.78, 0.89, 1.0, 0.72), 1.4, true)
+func _append_segment(start: Vector3, end: Vector3, forward: Vector3, width: float) -> void:
+	var side: Vector3 = (end - start).cross(forward).normalized() * width
+	var a: Vector3 = bolt.to_local(start - side)
+	var b: Vector3 = bolt.to_local(start + side)
+	var c: Vector3 = bolt.to_local(end - side)
+	var d: Vector3 = bolt.to_local(end + side)
+	for point: Vector3 in [a, b, c, c, b, d]:
+		bolt_mesh.surface_add_vertex(point)

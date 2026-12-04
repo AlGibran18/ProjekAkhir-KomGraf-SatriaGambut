@@ -105,10 +105,13 @@ func _on_phase_changed(phase: ToolEnums.GamePhase) -> void:
 	if phase == ToolEnums.GamePhase.ACTIVE_FPS:
 		_refresh_ui()
 
-func _on_tool_action(tool: ToolEnums.ToolType, _pos: Vector2i) -> void:
+func _on_tool_action(tool: ToolEnums.ToolType, pos: Vector2i) -> void:
 	if GameState.current_level_index != 0:
 		return
 	if tool == ToolEnums.ToolType.SEMPROT_PERMUKAAN:
+		var cell: PeatCellData = simulator.get_cell_data(pos)
+		if cell == null or not cell.is_burning():
+			return
 		tutorial_done[0] = true
 	elif tool == ToolEnums.ToolType.SEKAT_BAKAR:
 		tutorial_done[2] = true
@@ -140,12 +143,12 @@ func _refresh_ui() -> void:
 	if simulator == null or objective_label == null:
 		return
 	var active: int = GameState.active_fire_cells
-	var base_hotspots: int = maxi(1, GameState.initial_fires_count)
-	var cleared: int = maxi(0, base_hotspots - active)
-	var prog: float = clampf(100.0 * float(cleared) / float(base_hotspots), 0.0, 100.0)
+	var total_hotspots: int = simulator.observed_hotspots.size()
+	var cleared: int = total_hotspots - active
+	var prog: float = 100.0 * float(cleared) / float(maxi(1, total_hotspots))
 	progress_bar.value = prog
 	var station_text: String = "" if GameState.station_safe else "  POS TERBAKAR!"
-	objective_label.text = "%d / %d%s" % [cleared, base_hotspots, station_text]
+	objective_label.text = "%d / %d%s" % [cleared, total_hotspots, station_text]
 	objective_label.add_theme_color_override("font_color", UiStyle.AMBER if GameState.station_safe else UiStyle.DANGER)
 	_update_navigator()
 	if GameState.current_level_index == 0:

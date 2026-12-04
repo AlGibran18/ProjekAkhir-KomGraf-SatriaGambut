@@ -21,7 +21,10 @@ void fragment() {
 	float frontier = 0.24 + 0.59 * curl + 0.17 * wisps;
 	float body = frontier - h;
 	float heat = smoothstep(0.0, 0.55, body) * (0.55 + wisps * 0.45);
-	ALBEDO = mix(vec3(0.86,0.14,0.018), vec3(1.0,0.78,0.28), heat);
+	ALBEDO = mix(vec3(0.80,0.034,0.002), vec3(1.0,0.43,0.045), heat);
+	if (!OUTPUT_IS_SRGB) {
+		ALBEDO *= mix(1.05, 2.0, heat * heat);
+	}
 	ALPHA = smoothstep(0.0,0.16,body) * smoothstep(0.02,0.14,h)
 		* smoothstep(0.24,0.65,curl * 0.72 + wisps * 0.28);
 }

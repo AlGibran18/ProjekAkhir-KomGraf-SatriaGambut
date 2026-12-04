@@ -24,11 +24,13 @@ func initialize(player: Node3D, view: SimulationView3D) -> void:
 func _ready() -> void:
 	_create_rain()
 	_create_ground_splashes()
+	_apply_rain_shelter()
 	_collect_foliage()
 	if world_view != null and world_view.sun_light != null:
 		sun_default_energy = world_view.sun_light.light_energy
 		sun_default_color = world_view.sun_light.light_color
 	EventBus.graphics_quality_changed.connect(_update_quality)
+	EventBus.game_phase_changed.connect(_on_game_phase_changed)
 	_update_quality(int(GameState.current_graphics_quality))
 
 func _process(delta: float) -> void:
@@ -57,6 +59,11 @@ func _process(delta: float) -> void:
 		foliage_tick = fmod(foliage_tick, FOLIAGE_UPDATE_INTERVAL)
 		_animate_foliage()
 
+func _on_game_phase_changed(phase: ToolEnums.GamePhase) -> void:
+	var active: bool = phase == ToolEnums.GamePhase.ACTIVE_FPS
+	rain_particles.visible = active
+	ground_splashes.visible = active
+
 func _create_rain() -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "CameraLocalRain"
@@ -79,7 +86,7 @@ func _create_rain() -> void:
 	rain_particles.process_material = material
 	var streak: QuadMesh = QuadMesh.new()
 	streak.size = Vector2(0.025, 0.55)
-	streak.material = preload("res://environment/vfx/water_drop.tres")
+	streak.material = preload("res://environment/vfx/water_drop.tres").duplicate() as ShaderMaterial
 	rain_particles.draw_pass_1 = streak
 	add_child(rain_particles)
 
@@ -110,6 +117,19 @@ func _create_ground_splashes() -> void:
 	mesh.material = splash_material
 	ground_splashes.draw_pass_1 = mesh
 	add_child(ground_splashes)
+
+func _apply_rain_shelter() -> void:
+	if world_view == null:
+		return
+	var outpost: EnterableOutpost3D = world_view.get_outpost()
+	if outpost == null:
+		return
+	var bounds: AABB = outpost.get_roof_bounds()
+	var streak: ShaderMaterial = rain_particles.draw_pass_1.surface_get_material(0) as ShaderMaterial
+	var splash: ShaderMaterial = ground_splashes.draw_pass_1.surface_get_material(0) as ShaderMaterial
+	for material: ShaderMaterial in [streak, splash]:
+		material.set_shader_parameter("rain_roof_min", bounds.position)
+		material.set_shader_parameter("rain_roof_max", bounds.end)
 
 func _collect_foliage() -> void:
 	foliage.clear()
