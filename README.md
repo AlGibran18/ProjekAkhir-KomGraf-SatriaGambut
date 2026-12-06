@@ -14,7 +14,7 @@
 
 ## Tentang game
 
-**Satria Gambut** adalah proyek akhir Grafika Komputer berupa **simulasi 3D pemantauan risiko, pengendalian, dan pemadaman kebakaran lahan gambut** berbasis Godot Engine dan GDScript. Pemain bertugas meninjau peta risiko, mengatur sumber air, memasuki hutan, memadamkan api permukaan serta bara yang tersembunyi di bawah gambut, dan melindungi pos pengamatan.
+**Satria Gambut** adalah proyek akhir Komputer Grafis berupa **simulasi 3D pemantauan risiko, pengendalian, dan pemadaman kebakaran lahan gambut** berbasis Godot Engine dan GDScript. Pemain bertugas meninjau peta risiko, mengatur sumber air, memasuki hutan, memadamkan api permukaan serta bara yang tersembunyi di bawah gambut, dan melindungi pos pengamatan.
 
 Game dapat dimainkan **secara offline**. Visualisasi risiko menggunakan **Peat Fire Vulnerability Index (PFVI)** sebagai pendekatan edukatif, bukan prediksi lapangan yang sudah tervalidasi. Dunia simulasi dibagi menjadi **16 × 16 petak** berukuran **3 m × 3 m**; setiap petak memiliki parameter seperti muka air tanah, kelembapan, hujan, suhu, ketebalan gambut, dan kondisi api.
 
