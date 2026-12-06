@@ -215,6 +215,13 @@ Tes memeriksa tutorial, pemadaman permukaan dan bara, respons regu, pembukaan ba
 - **Musik menu dan gameplay:** instrumental prosedural orisinal, dibuat untuk proyek.
 - **Landasan edukatif:** pendekatan PFVI dan kajian risiko kebakaran gambut; seluruh angka dalam game adalah **simulasi untuk pembelajaran**, bukan data observasi lapangan.
 
+## Anggota Tim Kelompok Konoha Komputer Grafis TIF-F:
+
+Ketua: Muhammad Fakhri Aldiansyah - 245150201111049
+Daftar Anggota: 
+Mochammad Fani Al Gibran - 245150207111008
+Erza Hanif Pramudita Hanggara - 245150200111038
+Muhammad Sulthon Aulia Wijaya - 245150207111103
 ---
 
 <p align="center"><strong>SATRIA GAMBUT</strong><br/>Jelajahi • Lindungi • Padamkan</p>
