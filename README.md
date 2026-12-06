@@ -218,7 +218,7 @@ Tes memeriksa tutorial, pemadaman permukaan dan bara, respons regu, pembukaan ba
 ## Anggota Tim Kelompok Konoha Komputer Grafis TIF-F:
 
 - Ketua: Muhammad Fakhri Aldiansyah - 245150201111049
-Daftar Anggota: 
+- Daftar Anggota: 
 - Mochammad Fani Al Gibran - 245150207111008
 - Erza Hanif Pramudita Hanggara - 245150200111038
 - Muhammad Sulthon Aulia Wijaya - 245150207111103
